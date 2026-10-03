@@ -34,7 +34,7 @@ uid 1000 on Debian 13, glibc 2.41, real FUSE, no strace):**
 | Ruby  | build self-test (container, root, no FUSE) | target run-tests (FUSE, asciidoctor 2.0.26 mirror) |
 |-------|-----------------|---------------------------------|
 | 3.3.4 | (not sent) | 129 pass / 0 fail / 1 warn / 1 skip |
-| 4.0.7 | 88/0/2 (incl. strace: 0 leaks) | 132/0/2/1 skip |
+| 4.0.7 | 88/0/2 (incl. strace: 0 leaks); after PR #3: 89/0/1 (only WARN: no FUSE in the container) | 132/0/2/1 skip (before PR #3) |
 
 Both builds: min glibc 2.35 (ubuntu:22.04), OpenSSL 3.0.2, libyaml 0.2.2.
 The skip is the strace check (strace absent on the target; the build self-test
@@ -95,6 +95,7 @@ limitation, fixed in Bundler 4).
 ## Repository layout
 
 ```
+README.md                project front page (what it is, quick start, limits)
 build.sh                 host driver: docker build + run (or --native/--shell/--clean)
 make-gem-mirror.sh       host driver for the gem mirror (container or --native)
 config.env               all versions/URLs/hashes/names (env-overridable)
