@@ -30,14 +30,21 @@ this repo).
   (`tests/dev-native-build.sh`, below). When the user reports a failure, first
   make the mocks/harness **reproduce it**, then fix.
 
-## Status (as of 2026-10-03)
+## Status (as of 2026-10-03, second session)
 
-Verified in the sandbox (no Docker, mock AppImage runtime, git sources):
+Re-verified 2026-10-03 in a fresh sandbox (no Docker daemon, git sources),
+with the mock runtime **and** with the real appimagetool 1.9.0 + type2
+runtime `20251108` (GitHub release assets were reachable this time):
 
-| Ruby  | self-test (build) | target-like run (non-root, build tree hidden, asciidoctor mirror) |
+| Ruby  | self-test (build) | target-like run (build tree hidden, asciidoctor mirror) |
 |-------|-------------------|------------------------------------------------|
-| 3.3.4 | 121 pass / 0 fail / 1 warn | 124 pass / 0 fail / 1 warn; no-FUSE path 85/0 |
-| 4.0.7 | 122 / 0 / 0       | 125 / 0 / 0                                    |
+| 3.3.4 | 121 pass / 0 fail / 1 warn | non-root 124/0/1; no-FUSE 86/0/2; real runtime: root+FUSE 124/0/1, non-root (no FUSE) 86/0/2 |
+| 4.0.7 | 122 / 0 / 0 (mock and real runtime) | non-root 125/0/0; no-FUSE 87/0/1; real runtime: root+FUSE 125/0/0, non-root (no FUSE) 87/0/1 |
+
+No-FUSE runs carry one expected WARN ("appimage runs (FUSE)": use
+`--extract`). With the real runtime, `install.sh` was also run: as root it
+links to the AppImage (FUSE mount, `ARGV0` dispatch works); as non-root
+without FUSE it switches to `--extract` by itself and all links work.
 
 The one warn (3.3 only) is `bundle exec` from a path containing spaces, an upstream Bundler 2.5
 limitation, fixed in Bundler 4.
@@ -46,8 +53,12 @@ limitation, fixed in Bundler 4.
 - the Docker path (`build.sh` without `--native`, `docker/Dockerfile`,
   `make-gem-mirror.sh` in a container);
 - real release tarballs (only git tags were built) and the full set of bundled gems;
-- real `appimagetool` 1.9.0 + type2 runtime (FUSE mount, `--appimage-extract`,
-  squashfs);
+- the real appimagetool/runtime **with the user's pinned files** (the sandbox
+  used appimagetool 1.9.0 sha256 `46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1`
+  and runtime tag `20251108` sha256
+  `2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d`, as
+  downloaded 2026-10-03 — compare with the Frama-C pins, do not copy blindly);
+  FUSE mount was only possible as root in the sandbox;
 - `ubuntu:22.04` base (sandbox was Ubuntu 24.04 → its build-info says min
   glibc 2.38; the real one should say ≤ 2.35);
 - `make-gem-mirror.sh` with gems from rubygems.org (only `--local-gem`
@@ -59,7 +70,9 @@ limitation, fixed in Bundler 4.
 1. The user must put the appimagetool 1.9.0 and type2-runtime **URLs + SHA256 from the
    Frama-C build** into `config.env` (currently empty → build stops at
    `fetch` and prints the hash; `ALLOW_UNPINNED=1` overrides). `RUNTIME_URL`
-   still points at `continuous` as a placeholder.
+   still points at `continuous` as a placeholder; a dated tag exists
+   (`20251108`, see hashes above). appimagetool 1.9.1 also exists; 1.9.0 is
+   kept to match Frama-C.
 2. Wait for the first real logs; iterate.
 3. The user has not yet chosen between 3.3.4 (their original request; 3.3 is in
    security-only maintenance until 2027-03) and 4.0.7 (latest stable,
@@ -176,7 +189,8 @@ dispatch + ARGV0/APPDIR leak; host env ignored; locale; precompiled native
 fixture gem via `install-gems.sh` (FAILs if anything compiles on target) and
 `bundle install --local`; user mirrors via `--mirror` (asciidoctor converts a
 doc); relocation (renamed copy, original moved away, path with spaces = WARN);
-offline under `unshare -rn`; two concurrent mounts; **strace** leak check
+offline under `unshare -rn` (AppImage via extract-and-run when FUSE cannot
+mount in the user namespace); two concurrent mounts; **strace** leak check
 (accesses are attributed per process; only processes running a bundle
 executable are judged; FAIL only on *successful* access to build paths,
 host ruby/gems, host libssl/libyaml/…/curses, host OpenSSL config/certs);
@@ -185,16 +199,19 @@ the access report, and full logs of FAIL/WARN.
 
 ## Sandbox testing: tests/dev-native-build.sh
 
-The sandbox used in these sessions could reach **only GitHub via git**
-(clone/ls-remote). It could **not** reach ruby-lang.org, rubygems.org,
-GitHub release assets/API, Docker Hub, PyPI or Debian/Ubuntu mirrors, and had **no
-Docker daemon**. WebFetch/WebSearch worked (used for release notes and
-checksums). The harness:
+Earlier sandboxes could reach **only GitHub via git** (clone/ls-remote). The
+2026-10-03 one could also download **GitHub release assets** (not the
+GitHub API), had `/dev/fuse` (root only) and fusermount, a docker client but
+**no daemon**, and still could **not** reach ruby-lang.org, rubygems.org,
+Docker Hub, PyPI or Debian/Ubuntu mirrors. Fresh sandboxes lack patchelf:
+build it first (below). Check reachability every session. The harness:
 
 ```
 tests/dev-native-build.sh 4.0.7            # full pipeline, ~10 min
 tests/dev-native-build.sh 3.3.4 --prepare-only
 FORCE=appdir tests/dev-native-build.sh 3.3.4
+DEV_REAL_APPIMAGE=1 FORCE=appimage tests/dev-native-build.sh 4.0.7
+                                           # real appimagetool + runtime from downloads/
 ```
 
 It clones the ruby tag (`v3_3_4` style ≤3.4, `v4.0.7` style ≥4.0), keeps a
@@ -231,6 +248,12 @@ Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
   "../lib/x"` that doesn't exist in the gem dir (syntax_suggest); build-inner
   rewrites them to `require`.
 - Bash: `local a=$1 b=$W/x-$a` does **not** see the new `$a`; split `local`s.
+- The real type2 runtime **cannot FUSE-mount inside a user namespace**
+  (`unshare -rn` → `open dir error: No such file or directory`, exit 127);
+  the mock passed it, so the offline AppImage check was a spurious WARN on
+  every FUSE machine. The mock now fails the same way (non-identity
+  `/proc/self/uid_map`) and run-tests falls back to extract-and-run there.
+  Same message when a symlink to the AppImage runs without FUSE.
 - Ruby 4.0: tag style `v4.0.7`; logger/irb/reline/rdoc/fiddle are bundled
   gems; RubyGems/Bundler 4.0.x (`bundle --version` prints just the number).
 

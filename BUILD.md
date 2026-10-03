@@ -90,5 +90,8 @@ The mirror's precompile path avoids that.
 
 `tests/mock/appimagetool-mock` mimics the AppImage runtime contract
 (APPDIR/APPIMAGE/ARGV0, per-run mount dir, `--appimage-extract`,
-`APPIMAGE_EXTRACT_AND_RUN`, `MOCK_NO_FUSE=1`) so `build.sh --native` can run
-the real pipeline with `RUBY_SRC_DIR=<tree>` and `APPIMAGETOOL=<mock>`.
+`APPIMAGE_EXTRACT_AND_RUN`, `MOCK_NO_FUSE=1`, no FUSE mount inside a user
+namespace, like the real runtime) so `build.sh --native` can run the real
+pipeline with `RUBY_SRC_DIR=<tree>` and `APPIMAGETOOL=<mock>`.
+`DEV_REAL_APPIMAGE=1 tests/dev-native-build.sh VER` uses the real
+appimagetool and runtime from `downloads/` instead.
