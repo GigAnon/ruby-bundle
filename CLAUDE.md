@@ -10,11 +10,6 @@ delivered as an AppImage plus an extractable AppDir, with a **gem-mirror
 tool** so gems (e.g. asciidoctor) can be added later on the offline machine
 without rebuilding the AppImage.
 
-It follows an earlier project of the same user: a Frama-C offline AppImage
-(Frama-C 33 + provers + Ivette + MetAcsl). Its design and lessons were reused
-here; where this file says "the Frama-C build" it means that project (not in
-this repo).
-
 ## How the user works (important)
 
 - **Online build machine**: Debian 13, Docker available. Builds run in a
@@ -57,7 +52,7 @@ limitation, fixed in Bundler 4.
   used appimagetool 1.9.0 sha256 `46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1`
   and runtime tag `20251108` sha256
   `2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d`, as
-  downloaded 2026-10-03 — compare with the Frama-C pins, do not copy blindly);
+  downloaded 2026-10-03 — the user pins their own; do not copy these blindly);
   FUSE mount was only possible as root in the sandbox;
 - `ubuntu:22.04` base (sandbox was Ubuntu 24.04 → its build-info says min
   glibc 2.38; the real one should say ≤ 2.35);
@@ -67,12 +62,12 @@ limitation, fixed in Bundler 4.
 - `ENABLE_YJIT=1`.
 
 **Open items / next steps**
-1. The user must put the appimagetool 1.9.0 and type2-runtime **URLs + SHA256 from the
-   Frama-C build** into `config.env` (currently empty → build stops at
+1. The user must pin the appimagetool 1.9.0 and type2-runtime **URLs + SHA256**
+   in `config.env` (currently empty → build stops at
    `fetch` and prints the hash; `ALLOW_UNPINNED=1` overrides). `RUNTIME_URL`
    still points at `continuous` as a placeholder; a dated tag exists
    (`20251108`, see hashes above). appimagetool 1.9.1 also exists; 1.9.0 is
-   kept to match Frama-C.
+   the configured version.
 2. Wait for the first real logs; iterate.
 3. The user has not yet chosen between 3.3.4 (their original request; 3.3 is in
    security-only maintenance until 2027-03) and 4.0.7 (latest stable,
@@ -142,8 +137,8 @@ strace can spot leaks.
   - command = symlink name, or `$ARGV0` when started by the AppImage runtime
     for *this* bundle (check: `readlink -f "$APPDIR"` == root); else first arg
     if it names a command (bundled bin or `$GEM_HOME/bin`); else `ruby`.
-  - **`unset ARGV0 APPDIR APPIMAGE OWD`** after reading (Frama-C bug:
-    inherited ARGV0 re-dispatched child processes).
+  - **`unset ARGV0 APPDIR APPIMAGE OWD`** after reading (an inherited
+    ARGV0 would re-dispatch child processes).
   - runs every script as `usr/bin/ruby -x <script>` (shebangs are irrelevant).
   - unsets `GEM_*`, `BUNDLE_*`, `BUNDLER_*`, `RUBYLIB`, `RUBYOPT`, … and
     `LD_LIBRARY_PATH` (saved as `RUBY_OFFLINE_HOST_LD_LIBRARY_PATH`);
@@ -228,14 +223,13 @@ Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
 --local-gem asciidoctor-2.0.23.gem` (gem built from the asciidoctor git tag
 `v2.0.23`).
 
-## Lessons learned (Frama-C + this project) — don't repeat
+## Lessons learned — don't repeat
 
 - Verify that "relocatable" really is: parse real files from a **moved copy**
   with the original hidden; prefix-only checks miss baked paths
-  (Frama-C: `dune install --relocatable`; here: `Etc.sysconfdir`).
+  (e.g. `Etc.sysconfdir`).
 - Check **every** search-path entry, not just the first.
-- Interpreters spawn/dlopen helpers (Frama-C: why3server; here: curses via
-  fiddle). strace finds them; attribute accesses per process or host
+- Interpreters spawn/dlopen helpers (e.g. curses via fiddle). strace finds them; attribute accesses per process or host
   shell tools create false leaks.
 - Check reachability before relying on any host.
 - `set -e` is disabled inside `cmd || …` and functions called from there: the

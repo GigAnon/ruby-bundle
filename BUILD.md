@@ -19,8 +19,8 @@ are not versioned: to keep two versions on one target, give the second
 Gem mirrors are per ABI: build them with the same `RUBY_VERSION`.
 
 First run: `config.env` has no SHA256 for appimagetool / the type2 runtime.
-Copy the URLs + hashes from the Frama-C build into `config.env` (or drop the
-same files into `./downloads/`). Without them the build stops at `fetch` and
+Put the URLs + hashes of the files you checked into `config.env` (or drop
+the files into `./downloads/`). Without them the build stops at `fetch` and
 prints the computed hash; `ALLOW_UNPINNED=1` accepts it and records it in
 build-info.
 
@@ -83,7 +83,7 @@ Target: `tar xf gem-mirror-NAME.tar && gem-mirror-NAME/install-gems.sh`.
 
 Would need gcc/cc1, binutils (as, ld), glibc + kernel headers and crt files
 matching the bundle's minimum glibc, make, and a wrapper forcing
-`--sysroot`/`-nostdinc` like the Frama-C gcc wrapper — roughly 150–250 MB.
+`--sysroot`/`-nostdinc` — roughly 150–250 MB.
 The mirror's precompile path avoids that.
 
 ## Testing in a no-Docker workspace
