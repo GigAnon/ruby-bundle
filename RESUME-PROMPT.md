@@ -35,6 +35,6 @@ What to do in this session:
    the cause, what changed, what to run, and what to send back.
 
 Still open from last time: the appimagetool 1.9.0 and type2-runtime
-URLs/SHA256 in `config.env` must be copied from my Frama-C build (I'll
-provide them if I haven't yet). I also still have to choose between 3.3.4 and
+URLs/SHA256 in `config.env` must be pinned (I'll provide them if I haven't
+yet). I also still have to choose between 3.3.4 and
 4.0.7 as the default.
