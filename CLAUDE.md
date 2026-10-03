@@ -72,9 +72,9 @@ limitation, fixed in Bundler 4).
   when downloaded 2026-10-03 — the user pins their own);
 - a target **without** FUSE or with strace (only simulated / in the build
   self-test);
-- `make-gem-mirror.sh` with native gems from rubygems.org, `--gemfile`,
-  `MIRROR_APT_PACKAGES`, upstream binary gems (e.g. nokogiri
-  `x86_64-linux-gnu`); only the pure gem asciidoctor was mirrored for real;
+- `make-gem-mirror.sh` with `--gemfile` and `MIRROR_APT_PACKAGES`, and a
+  native gem with non-glibc deps to vendor (only json, needing glibc only,
+  was precompiled for real);
 - `ENABLE_YJIT=1`.
 
 **Open items / next steps**
@@ -89,8 +89,12 @@ limitation, fixed in Bundler 4).
      `config.env` stay possible.
 2. (superseded by 1) Pinning appimagetool 1.9.0 / runtime by hand; choosing
    between 3.3.4 and 4.0.7.
-3. Pending (optional): `install.sh` output from the target; a run on a
-   target without FUSE and one with strace.
+3. Also verified for real (2026-10-03, 4.0.7): `install.sh --dir/--bin` (FUSE
+   install, ruby via symlink); a mirror with json 3.0.2 (precompiled, glibc
+   2.14) + nokogiri 1.19.4 `x86_64-linux-gnu` (upstream binary, glibc 2.29),
+   built for 3.3.4 and 4.0.7, 0 problems; target run-tests with it 133/0/0/1
+   skip (no compilation on target, `nokogiri --version` OK). Still optional:
+   a target without FUSE, and one with strace.
 4. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
    rebuilt when the arg changes, which is harmless); `RUBY_SHA256` table needs a line per
    new version.
