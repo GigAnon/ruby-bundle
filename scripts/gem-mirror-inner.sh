@@ -2,18 +2,21 @@
 # Build/extend an offline gem mirror for the bundled ruby (runs where the
 # AppDir is: inside the build container, with network and a C compiler).
 #
-# gem-mirror-inner.sh --appdir DIR --work DIR --out DIR --name NAME
+# gem-mirror-inner.sh --appdir DIR --work DIR --out DIR --name NAME [--plain-name]
 #                     [--gemfile Gemfile] [--local-gem FILE]... [GEM[:VERSION]]...
 #
 # Gems are installed into a scratch GEM_HOME with the bundled ruby (so
 # dependency resolution and platform selection match the target), then every
 # downloaded .gem is copied into the mirror. Gems with C extensions are
 # replaced by a precompiled build (precompile_gem.rb). Mirrors accumulate in
-# WORK/mirrors/NAME across runs; OUT/gem-mirror-NAME.tar holds the whole mirror.
+# WORK/mirrors/NAME across runs. The whole mirror is written to
+# OUT/gem-mirror-NAME-ruby-VERSION-YYYYMMDDTHHMMSSZ.tar (UTC creation time; the
+# directory inside has the same name). --plain-name writes OUT/gem-mirror-NAME.tar
+# instead (used for the build's self-test fixture).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 
-APPDIR="" WORK="" OUTDIR="" NAME="" GEMFILE=""
+APPDIR="" WORK="" OUTDIR="" NAME="" GEMFILE="" PLAIN_NAME=0
 LOCAL=() GEMS=()
 while [ $# -gt 0 ]; do
   case $1 in
@@ -21,6 +24,7 @@ while [ $# -gt 0 ]; do
     --work) WORK=$2; shift 2 ;;
     --out) OUTDIR=$2; shift 2 ;;
     --name) NAME=$2; shift 2 ;;
+    --plain-name) PLAIN_NAME=1; shift ;;
     --gemfile) GEMFILE=$2; shift 2 ;;
     --local-gem) LOCAL+=("$2"); shift 2 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
@@ -34,6 +38,12 @@ done
 RUBY_ABI=$(sed -n 's/^ruby-abi: //p' "$APPDIR/usr/share/ruby-offline/build-info.txt")
 RUBY_VER=$(sed -n 's/^ruby-version: //p' "$APPDIR/usr/share/ruby-offline/build-info.txt")
 MIN_GLIBC=$(sed -n 's/^min-glibc: //p' "$APPDIR/usr/share/ruby-offline/build-info.txt")
+# One creation time for the whole run: archive name and MIRROR-INFO agree.
+NOW=$(date -u +%s)
+STAMP_ISO=$(date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%SZ)
+STAMP_FILE=$(date -u -d "@$NOW" +%Y%m%dT%H%M%SZ)
+if [ "$PLAIN_NAME" = 1 ]; then ARCHIVE=gem-mirror-$NAME
+else ARCHIVE=gem-mirror-$NAME-ruby-$RUBY_VER-$STAMP_FILE; fi
 MIRROR=$WORK/mirrors/$NAME
 mkdir -p "$MIRROR/gems" "$OUTDIR"
 TMP=$(mktemp -d /tmp/rbo-mirror.XXXXXX)
@@ -98,7 +108,7 @@ report=$MIRROR/MIRROR-INFO.txt.new
 {
   echo "gem mirror: $NAME"
   echo "ruby: $RUBY_VER (abi $RUBY_ABI), bundle min glibc: ${MIN_GLIBC:-?}"
-  echo "updated: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "updated: $STAMP_ISO"
   echo
   printf '%-48s %-22s %s\n' GEM KIND "NEEDS GLIBC / PROBLEMS"
 } > "$report"
@@ -143,10 +153,10 @@ chmod +x "$MIRROR/install-gems.sh"
 (cd "$MIRROR" && sha256sum gems/*.gem > SHA256SUMS)
 
 rm -rf "$TMP/pkg"; mkdir -p "$TMP/pkg"
-cp -a "$MIRROR" "$TMP/pkg/gem-mirror-$NAME"
-tar -C "$TMP/pkg" -cf "$OUTDIR/gem-mirror-$NAME.tar" "gem-mirror-$NAME"
+cp -a "$MIRROR" "$TMP/pkg/$ARCHIVE"
+tar -C "$TMP/pkg" -cf "$OUTDIR/$ARCHIVE.tar" "$ARCHIVE"
 # In a container, show the host path of dist/ rather than /rbo-dist.
 shown=$OUTDIR
 if [ -n "${RBO_DIST_SHOWN:-}" ] && [ "$OUTDIR" = "${RBO_DIST:-}" ]; then shown=$RBO_DIST_SHOWN; fi
-echo ">> $shown/gem-mirror-$NAME.tar ($(ls "$MIRROR"/gems | wc -l) gems, $problems problem(s))"
+echo ">> $shown/$ARCHIVE.tar ($(ls "$MIRROR"/gems | wc -l) gems, $problems problem(s))"
 [ $problems = 0 ] || echo "WARNING: see MIRROR-INFO.txt for gems that may not work on the target"

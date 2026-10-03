@@ -20,9 +20,11 @@ Use
 
 Gems after installation (no rebuild of the AppImage)
   On the online machine:  ./make-gem-mirror.sh asciidoctor      (adds to mirror "default")
-  Copy dist/gem-mirror-default.tar to the target, then:
-      tar xf gem-mirror-default.tar
-      gem-mirror-default/install-gems.sh
+  This writes dist/gem-mirror-default-ruby-<version>-<UTC time>.tar, e.g.
+  gem-mirror-default-ruby-4.0.7-20261003T121500Z.tar. Copy it to the target, then:
+      tar xf gem-mirror-default-ruby-4.0.7-20261003T121500Z.tar
+      gem-mirror-default-ruby-4.0.7-20261003T121500Z/install-gems.sh
+  (use a mirror built for the same Ruby x.y as this bundle).
   Gems go to ~/.local/share/ruby-offline/gems/<abi> (RUBY_OFFLINE_GEM_HOME
   overrides); their executables are linked into ~/.local/bin.
   Gems with C extensions arrive precompiled; there is no compiler on the target.
