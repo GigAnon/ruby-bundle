@@ -34,7 +34,7 @@ uid 1000 on Debian 13, glibc 2.41, real FUSE, no strace):**
 | Ruby  | build self-test (container, root, no FUSE) | target run-tests (FUSE, asciidoctor 2.0.26 mirror) |
 |-------|-----------------|---------------------------------|
 | 3.3.4 | (not sent) | 129 pass / 0 fail / 1 warn / 1 skip |
-| 4.0.7 | 88/0/2 (incl. strace: 0 leaks); after PR #3: 89/0/1 (only WARN: no FUSE in the container) | 132/0/2/1 skip (before PR #3) |
+| 4.0.7 | 88/0/2 (incl. strace: 0 leaks); after PR #3: 89/0/1 (only WARN: no FUSE in the container) | 132/0/2/1 skip before PR #3; after PR #3+#4: **134/0/0/1 skip** (stamped mirror, asciidoctor 2.0.26) |
 
 Both builds: min glibc 2.35 (ubuntu:22.04), OpenSSL 3.0.2, libyaml 0.2.2.
 The skip is the strace check (strace absent on the target; the build self-test
@@ -89,8 +89,8 @@ limitation, fixed in Bundler 4).
      `config.env` stay possible.
 2. (superseded by 1) Pinning appimagetool 1.9.0 / runtime by hand; choosing
    between 3.3.4 and 4.0.7.
-3. Pending: the user's 4.0.7 target report after PR #3, and `install.sh`
-   output from the target.
+3. Pending (optional): `install.sh` output from the target; a run on a
+   target without FUSE and one with strace.
 4. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
    rebuilt when the arg changes, which is harmless); `RUBY_SHA256` table needs a line per
    new version.
