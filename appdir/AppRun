@@ -1,0 +1,212 @@
+#!/bin/sh
+# ruby-offline: multi-call entry point (AppImage AppRun / extracted AppDir).
+#
+# Command selection:
+#   1. the name we were called by (symlink name, or $ARGV0 for an AppImage)
+#   2. otherwise, the first argument if it names a command
+#      (bundled: ruby irb gem bundle rake erb ...; or a gem installed in $GEM_HOME)
+#   3. otherwise ruby
+# --rb-* options (first argument) are handled here: --rb-help.
+RBO_VERSION="@RUBY_VERSION@"
+RBO_ABI="@RUBY_ABI@"
+
+# --- locate the bundle root -------------------------------------------------
+self=$(readlink -f -- "$0" 2>/dev/null) || self=$0
+ROOT=${self%/*}
+name=${0##*/}
+RUBY_OFFLINE_APPIMAGE=
+if [ -n "${APPDIR:-}" ] && [ "$(readlink -f -- "$APPDIR" 2>/dev/null)" = "$ROOT" ]; then
+  # Started by the AppImage runtime for THIS bundle.
+  [ -n "${ARGV0:-}" ] && name=${ARGV0##*/}
+  RUBY_OFFLINE_APPIMAGE=${APPIMAGE:-}
+fi
+# Never let these leak into child processes: a bundled process that starts
+# another AppImage-aware program would otherwise re-dispatch on our ARGV0.
+unset ARGV0 APPDIR APPIMAGE OWD
+if [ ! -x "$ROOT/usr/bin/ruby" ]; then
+  echo "ruby-offline: cannot find usr/bin/ruby next to $self" >&2
+  exit 127
+fi
+RUBY_OFFLINE_ROOT=$ROOT
+export RUBY_OFFLINE_ROOT RUBY_OFFLINE_APPIMAGE
+
+# --- clean environment ---------------------------------------------------------
+# Host Ruby configuration must not redirect the bundled runtime. Opt in to
+# keeping it with RUBY_OFFLINE_HOST_ENV=1.
+if [ "${RUBY_OFFLINE_HOST_ENV:-}" != 1 ]; then
+  for v in $(env | sed -n 's/^\(GEM_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BUNDLE_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BUNDLER_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    unset "$v"
+  done
+  unset RUBYLIB RUBYOPT RUBYPATH RUBYSHELL RUBYGEMS_GEMDEPS RUBY_ROOT RUBY_ENGINE \
+        RUBY_VERSION RUBY_PATCHLEVEL RUBY_CONFIGURE_OPTS
+fi
+# Our binaries find their libraries through relative RUNPATHs; an inherited
+# LD_LIBRARY_PATH would take precedence and could load host libssl & co.
+if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+  RUBY_OFFLINE_HOST_LD_LIBRARY_PATH=$LD_LIBRARY_PATH
+  export RUBY_OFFLINE_HOST_LD_LIBRARY_PATH
+  unset LD_LIBRARY_PATH
+fi
+
+# --- gem locations ---------------------------------------------------------------
+# Read-only: the bundle's own gem dir (default + bundled gems).
+# Writable:  $RUBY_OFFLINE_GEM_HOME, default ~/.local/share/ruby-offline/gems/<abi>
+if [ -n "${RUBY_OFFLINE_GEM_HOME:-}" ]; then
+  GEM_HOME=$RUBY_OFFLINE_GEM_HOME
+elif [ -n "${GEM_HOME:-}" ] && [ "${RUBY_OFFLINE_HOST_ENV:-}" = 1 ]; then
+  :
+else
+  if [ -n "${HOME:-}" ]; then
+    GEM_HOME=${XDG_DATA_HOME:-$HOME/.local/share}/ruby-offline/gems/$RBO_ABI
+  else
+    GEM_HOME=${TMPDIR:-/tmp}/ruby-offline-$(id -u)/gems/$RBO_ABI
+  fi
+fi
+GEM_PATH=$GEM_HOME:$ROOT/usr/lib/ruby/gems/$RBO_ABI
+PATH=$ROOT/usr/bin:$GEM_HOME/bin${PATH:+:$PATH}
+export GEM_HOME GEM_PATH PATH
+
+# --- OpenSSL: CA certificates and config inside the bundle unless set ----------
+if [ -z "${SSL_CERT_FILE:-}" ] && [ -z "${SSL_CERT_DIR:-}" ] && [ -f "$ROOT/usr/ssl/cert.pem" ]; then
+  # Both set: OpenSSL must not fall back to the host's compiled-in cert dir.
+  SSL_CERT_FILE=$ROOT/usr/ssl/cert.pem; SSL_CERT_DIR=$ROOT/usr/ssl/certs
+  export SSL_CERT_FILE SSL_CERT_DIR
+fi
+if [ -z "${OPENSSL_CONF:-}" ]; then
+  OPENSSL_CONF=$ROOT/usr/ssl/openssl.cnf; export OPENSSL_CONF
+fi
+if [ -z "${OPENSSL_MODULES:-}" ] && [ -d "$ROOT/usr/lib/ossl-modules" ]; then
+  OPENSSL_MODULES=$ROOT/usr/lib/ossl-modules; export OPENSSL_MODULES
+fi
+
+# --- encoding: UTF-8 when the host has no locale ---------------------------------
+# LANG/LC_CTYPE unset or C/POSIX: use the C.UTF-8 locale for character type
+# (built into glibc >= 2.35, shipped by most older distros) so both
+# Encoding.default_external and -e/stdin scripts are UTF-8. -Eutf-8 in RUBYOPT
+# covers the case where that locale is missing, or LC_ALL=C forces C.
+if [ "${RUBY_OFFLINE_NO_UTF8:-}" != 1 ]; then
+  case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+    ""|C|POSIX)
+      [ -z "${LC_ALL:-}" ] && { LC_CTYPE=C.UTF-8; export LC_CTYPE; }
+      RUBYOPT="-Eutf-8${RUBYOPT:+ $RUBYOPT}"; export RUBYOPT ;;
+  esac
+fi
+
+# --- commands ----------------------------------------------------------------------
+find_cmd() { # print the script implementing command $1
+  case $1 in ""|*/*|.|..|AppRun) return 1 ;; esac
+  if [ -f "$ROOT/usr/bin/$1" ]; then printf '%s\n' "$ROOT/usr/bin/$1"; return 0; fi
+  if [ -f "$GEM_HOME/bin/$1" ]; then printf '%s\n' "$GEM_HOME/bin/$1"; return 0; fi
+  return 1
+}
+
+list_cmds() {
+  for f in "$ROOT"/usr/bin/* "$GEM_HOME"/bin/*; do
+    [ -f "$f" ] && printf '%s\n' "${f##*/}"
+  done | sort -u
+}
+
+run_cmd() {
+  c=$1; shift
+  if [ "$c" = ruby ]; then exec "$ROOT/usr/bin/ruby" "$@"; fi
+  f=$(find_cmd "$c") || { echo "ruby-offline: unknown command: $c" >&2; exit 127; }
+  # Run scripts through the bundled ruby whatever their shebang says
+  # (-x skips everything before the first '#!...ruby' line).
+  exec "$ROOT/usr/bin/ruby" -x "$f" "$@"
+}
+
+link_target() {
+  if [ -n "$RUBY_OFFLINE_APPIMAGE" ]; then printf '%s\n' "$RUBY_OFFLINE_APPIMAGE"
+  else printf '%s\n' "$ROOT/AppRun"; fi
+}
+
+do_link() { # --rb-link [DIR]: symlink every command (incl. gem executables)
+  dir=${1:-$HOME/.local/bin}
+  mkdir -p "$dir" || exit 1
+  tgt=$(link_target)
+  n=0
+  for c in ruby-offline $(list_cmds); do
+    l=$dir/$c
+    if [ -L "$l" ]; then
+      [ "$(readlink "$l")" = "$tgt" ] && continue
+      case $(readlink -f -- "$l" 2>/dev/null) in
+        "$(readlink -f -- "$tgt")") continue ;;
+      esac
+      echo "skip $l: links elsewhere ($(readlink "$l"))" >&2; continue
+    elif [ -e "$l" ]; then
+      echo "skip $l: exists and is not a symlink" >&2; continue
+    fi
+    ln -s "$tgt" "$l" && n=$((n+1))
+  done
+  echo "linked $n new command(s) in $dir -> $tgt"
+}
+
+show_help() {
+  cat <<EOF
+ruby-offline $RBO_VERSION - relocatable, offline Ruby
+
+Usage:  ruby-offline [COMMAND] [ARGS...]     (default COMMAND: ruby)
+        COMMAND [ARGS...]                    via a symlink named COMMAND
+
+Options handled by the launcher (first argument):
+  --rb-help          this help
+  --rb-info          version, locations and build information
+  --rb-list          list commands (bundled + gems installed in GEM_HOME)
+  --rb-env           print the environment the launcher sets (sh syntax)
+  --rb-run CMD ARGS  run any host command inside that environment
+  --rb-link [DIR]    symlink all commands into DIR (default ~/.local/bin);
+                     run again after installing gems with executables
+
+Environment:
+  RUBY_OFFLINE_GEM_HOME  where 'gem install' puts gems
+                         (default ~/.local/share/ruby-offline/gems/$RBO_ABI)
+  RUBY_OFFLINE_HOST_ENV=1  keep host RUBYLIB/RUBYOPT/GEM_*/BUNDLE_* variables
+  RUBY_OFFLINE_NO_UTF8=1   do not force UTF-8 when no locale is set
+  SSL_CERT_FILE / SSL_CERT_DIR  CA certificates (default: bundled cert.pem)
+EOF
+}
+
+show_env() {
+  [ -n "$RUBY_OFFLINE_APPIMAGE" ] && echo "# NOTE: AppImage mount; these paths vanish when the command exits"
+  for v in RUBY_OFFLINE_ROOT GEM_HOME GEM_PATH PATH SSL_CERT_FILE SSL_CERT_DIR \
+           OPENSSL_CONF OPENSSL_MODULES RUBYOPT; do
+    eval "val=\${$v:-}"
+    [ -n "$val" ] && printf "export %s='%s'\n" "$v" "$(printf %s "$val" | sed "s/'/'\\\\''/g")"
+  done
+  return 0
+}
+
+show_info() {
+  echo "ruby-offline $RBO_VERSION"
+  echo "root:      $ROOT"
+  [ -n "$RUBY_OFFLINE_APPIMAGE" ] && echo "appimage:  $RUBY_OFFLINE_APPIMAGE"
+  echo "GEM_HOME:  $GEM_HOME"
+  echo "GEM_PATH:  $GEM_PATH"
+  echo "ruby:      $("$ROOT/usr/bin/ruby" -v)"
+  if [ -f "$ROOT/usr/share/ruby-offline/build-info.txt" ]; then
+    echo "--- build info"
+    cat "$ROOT/usr/share/ruby-offline/build-info.txt"
+  fi
+}
+
+# --- dispatch ------------------------------------------------------------------------
+case ${1:-} in
+  --rb-help) show_help; exit 0 ;;
+  --rb-info) show_info; exit 0 ;;
+  --rb-list) list_cmds; exit 0 ;;
+  --rb-env)  show_env; exit 0 ;;
+  --rb-link) shift; do_link "${1:-}"; exit $? ;;
+  --rb-run)  shift; [ $# -gt 0 ] || { echo "usage: --rb-run CMD [ARGS]" >&2; exit 2; }
+             exec "$@" ;;
+  --rb-*)    echo "ruby-offline: unknown launcher option $1 (see --rb-help)" >&2; exit 2 ;;
+esac
+
+if [ "$name" = ruby ] || find_cmd "$name" >/dev/null; then
+  run_cmd "$name" "$@"
+fi
+# Not called by a command name (AppRun, ruby-offline, *.AppImage, ...):
+case ${1:-} in
+  -*|"") ;;
+  *) if [ "$1" = ruby ] || find_cmd "$1" >/dev/null; then run_cmd "$@"; fi ;;
+esac
+run_cmd ruby "$@"

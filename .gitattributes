@@ -1,0 +1,6 @@
+*.sh text eol=lf
+AppRun text eol=lf
+appimagetool-mock text eol=lf
+*.rb text eol=lf
+*.py text eol=lf
+config.env text eol=lf

@@ -1,0 +1,39 @@
+#!/bin/sh
+# MOCK appimagetool for workspace testing only (the real build uses
+# appimagetool 1.9.0 + type2 runtime). Produces a self-extracting script that
+# mimics the AppImage runtime contract: APPDIR/APPIMAGE/ARGV0/OWD, a fresh
+# /tmp/.mount_* dir per run, --appimage-extract -> ./squashfs-root, and
+# APPIMAGE_EXTRACT_AND_RUN. MOCK_NO_FUSE=1 makes "mounting" fail like a
+# machine without FUSE.
+set -e
+while [ $# -gt 0 ]; do
+  case $1 in --runtime-file) shift 2 ;; -*) shift ;; *) break ;; esac
+done
+src=$1 out=$2
+cat > "$out" <<'EOF'
+#!/bin/sh
+self=$(readlink -f "$0")
+off=$(awk '/^__PAYLOAD__$/ {print NR + 1; exit 0}' "$self")
+case ${1:-} in
+  --appimage-extract)
+    rm -rf squashfs-root; mkdir squashfs-root
+    tail -n +"$off" "$self" | tar -xzf - -C squashfs-root
+    echo squashfs-root; exit 0 ;;
+esac
+if [ "${APPIMAGE_EXTRACT_AND_RUN:-}" = 1 ]; then
+  d=${TMPDIR:-/tmp}/appimage_extracted_mock$$
+else
+  if [ "${MOCK_NO_FUSE:-}" = 1 ]; then echo "fuse: device not found, try 'modprobe fuse' first" >&2; exit 1; fi
+  d=$(mktemp -d "${TMPDIR:-/tmp}/.mount_rubyXXXXXX")
+fi
+mkdir -p "$d"
+tail -n +"$off" "$self" | tar -xzf - -C "$d"
+APPDIR=$d APPIMAGE=$self ARGV0=$0 OWD=$PWD "$d/AppRun" "$@"
+rc=$?
+rm -rf "$d"
+exit $rc
+__PAYLOAD__
+EOF
+tar -C "$src" -czf - . >> "$out"
+chmod +x "$out"
+echo "mock AppImage: $out"

@@ -1,0 +1,248 @@
+# CLAUDE.md — ruby-offline
+
+Handover notes for future sessions. Read this first, then `BUILD.md`
+(user-facing build doc) and `dist-files/README-offline.txt` (target-side doc).
+
+## What this is
+
+A **standalone, fully offline, path-independent CRuby for Linux x86_64**,
+delivered as an AppImage plus an extractable AppDir, with a **gem-mirror
+tool** so gems (e.g. asciidoctor) can be added later on the offline machine
+without rebuilding the AppImage.
+
+It follows an earlier project of the same user: a Frama-C offline AppImage
+(Frama-C 33 + provers + Ivette + MetAcsl). Its design and lessons were reused
+here; where this file says "the Frama-C build" it means that project (not in
+this repo).
+
+## How the user works (important)
+
+- **Online build machine**: Debian 13, Docker available. Builds run in a
+  throw-away container with a named volume (incremental, resumable).
+- **Offline target**: no Docker, no network, no root, unknown distro, maybe
+  no FUSE. Install must be `./install.sh`.
+- **Loop**: you ship scripts → the user runs build + tests → the user sends back
+  `dist/logs/` and the `ruby-offline-test-report-*.txt` → you fix. Expect
+  several rounds. **Never assume the user's run succeeded.**
+- **Messages**: short. State what failed, the cause, what changed, what to run, and what to
+  send back. Ship scripts as one `tar.gz` (or, now, as commits/PR).
+- **Before sending anything, test end to end** in the sandbox
+  (`tests/dev-native-build.sh`, below). When the user reports a failure, first
+  make the mocks/harness **reproduce it**, then fix.
+
+## Status (as of 2026-10-03)
+
+Verified in the sandbox (no Docker, mock AppImage runtime, git sources):
+
+| Ruby  | self-test (build) | target-like run (non-root, build tree hidden, asciidoctor mirror) |
+|-------|-------------------|------------------------------------------------|
+| 3.3.4 | 121 pass / 0 fail / 1 warn | 124 pass / 0 fail / 1 warn; no-FUSE path 85/0 |
+| 4.0.7 | 122 / 0 / 0       | 125 / 0 / 0                                    |
+
+The one warn (3.3 only) is `bundle exec` from a path containing spaces, an upstream Bundler 2.5
+limitation, fixed in Bundler 4.
+
+**Never run yet (the user's first run will be the first):**
+- the Docker path (`build.sh` without `--native`, `docker/Dockerfile`,
+  `make-gem-mirror.sh` in a container);
+- real release tarballs (only git tags were built) and the full set of bundled gems;
+- real `appimagetool` 1.9.0 + type2 runtime (FUSE mount, `--appimage-extract`,
+  squashfs);
+- `ubuntu:22.04` base (sandbox was Ubuntu 24.04 → its build-info says min
+  glibc 2.38; the real one should say ≤ 2.35);
+- `make-gem-mirror.sh` with gems from rubygems.org (only `--local-gem`
+  was exercised), `--gemfile`, `MIRROR_APT_PACKAGES`, upstream binary gems
+  (e.g. nokogiri `x86_64-linux-gnu`);
+- `ENABLE_YJIT=1`.
+
+**Open items / next steps**
+1. The user must put the appimagetool 1.9.0 and type2-runtime **URLs + SHA256 from the
+   Frama-C build** into `config.env` (currently empty → build stops at
+   `fetch` and prints the hash; `ALLOW_UNPINNED=1` overrides). `RUNTIME_URL`
+   still points at `continuous` as a placeholder.
+2. Wait for the first real logs; iterate.
+3. The user has not yet chosen between 3.3.4 (their original request; 3.3 is in
+   security-only maintenance until 2027-03) and 4.0.7 (latest stable,
+   2026-09-15). Both are supported via `RUBY_VERSION`; default is 3.3.4.
+4. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
+   rebuilt when the arg changes, which is harmless); `RUBY_SHA256` table needs a line per
+   new version.
+
+## Repository layout
+
+```
+build.sh                 host driver: docker build + run (or --native/--shell/--clean)
+make-gem-mirror.sh       host driver for the gem mirror (container or --native)
+config.env               all versions/URLs/hashes/names (env-overridable)
+docker/Dockerfile        builder image (BASE_IMAGE arg; rustc only if ENABLE_YJIT=1)
+scripts/build-inner.sh   the stamped, resumable build steps (runs in container)
+scripts/bundle_libs.py   copy non-glibc deps + $ORIGIN RUNPATHs; verify; max GLIBC
+scripts/gem-mirror-inner.sh  install → collect .gem → precompile native → check → tar
+scripts/precompile_gem.rb    repackage a compiled native gem (no extensions, libs vendored)
+appdir/AppRun            multi-call launcher (POSIX sh) — the heart of runtime behaviour
+appdir/operating_system.rb   RubyGems defaults hook (env-shebang; Etc.sysconfdir fix)
+appdir/openssl.cnf, *.desktop, *.svg
+dist-files/install.sh    target install/uninstall (FUSE probe → --extract fallback)
+dist-files/run-tests.sh  offline acceptance tests → report file
+dist-files/install-gems.sh   shipped inside every gem mirror
+dist-files/README-offline.txt  shipped as README.txt in the delivery tar
+tests/fixture-gems/      tiny pure + native (zlib) gems used by the self-test mirror
+tests/mock/appimagetool-mock  fake appimagetool/runtime for sandbox testing
+tests/dev-native-build.sh     sandbox harness (git sources, no Docker) — see below
+```
+
+Outputs: `dist/ruby-<ver>-offline-x86_64.tar` (AppImage, install.sh,
+run-tests.sh, selftest-gem-mirror.tar, build-info.txt, README.txt,
+SHA256SUMS) and `dist/gem-mirror-<name>.tar`. On failure: `dist/logs/`.
+
+## Build steps (scripts/build-inner.sh)
+
+`fetch extract configure compile install appdir libs verify appimage fixture
+package selftest` — each stamped in `$RBO_WORK/stamps`; running a step
+invalidates the later ones. `FORCE=step` (or `all`), `KEEP_LOGS=1`,
+`KEEP_DEBUG=1`, `JOBS`, `SKIP_SELFTEST=1`. Failure → logs + self-test report
+copied to `dist/logs/`, tail of the failing log printed. Work dir in the
+container: `RBO_WORK=/rbo-work` (named volume), install prefix
+`RBO_PREFIX=/opt/rbo-prefix/ruby-<ver>` — deliberately unusual so greps and
+strace can spot leaks.
+
+## Key design decisions (and why)
+
+- **configure**: `--enable-load-relative --disable-shared --disable-install-doc
+  --disable-install-rdoc --without-gmp --with-out-ext=win32,win32ole`, JIT
+  explicit (`--disable-yjit --disable-zjit` unless `ENABLE_YJIT=1`). Flags
+  follow Homebrew portable-ruby, except that it uses
+  `--with-static-linked-ext` and we do not: extensions stay `.so`, so their
+  deps are bundled and verified like everything else.
+- **Static libruby**: nothing to relocate, so there is no libruby RUNPATH. `libruby-static.a`
+  (debug-stripped) and headers **stay in the bundle**, because mkmf links its
+  conftests against libruby-static.a, which the mirror tool needs to compile native gems.
+- **Libraries**: `bundle_libs.py bundle` copies every non-glibc `ldd` dep into
+  `usr/lib`, sets `$ORIGIN/...` RUNPATH (patchelf), strips; `verify` resolves
+  every NEEDED via the file's own RUNPATH only and requires it to be inside the bundle.
+  Bundled typically: libssl/libcrypto 3, libyaml, libffi, libz, libcrypt,
+  libgcc_s, **plus libncursesw.so.6 + libtinfo.so.6** (reline/irb dlopen()s
+  `libncursesw.so` by name through fiddle; without these the host's copies
+  were loaded — caught by strace). OpenSSL provider modules →
+  `usr/lib/ossl-modules`.
+- **Launcher `AppRun`** (POSIX sh, multi-call):
+  - command = symlink name, or `$ARGV0` when started by the AppImage runtime
+    for *this* bundle (check: `readlink -f "$APPDIR"` == root); else first arg
+    if it names a command (bundled bin or `$GEM_HOME/bin`); else `ruby`.
+  - **`unset ARGV0 APPDIR APPIMAGE OWD`** after reading (Frama-C bug:
+    inherited ARGV0 re-dispatched child processes).
+  - runs every script as `usr/bin/ruby -x <script>` (shebangs are irrelevant).
+  - unsets `GEM_*`, `BUNDLE_*`, `BUNDLER_*`, `RUBYLIB`, `RUBYOPT`, … and
+    `LD_LIBRARY_PATH` (saved as `RUBY_OFFLINE_HOST_LD_LIBRARY_PATH`);
+    `RUBY_OFFLINE_HOST_ENV=1` keeps the Ruby ones.
+  - `GEM_HOME=${RUBY_OFFLINE_GEM_HOME:-~/.local/share/ruby-offline/gems/<abi>}`,
+    `GEM_PATH=$GEM_HOME:<bundle gem dir>` (bundle dir read-only).
+  - `SSL_CERT_FILE`+`SSL_CERT_DIR` (both, so OpenSSL never falls back to the
+    host's compiled-in dir), `OPENSSL_CONF`, `OPENSSL_MODULES` → bundle,
+    unless the user set them.
+  - no locale / C / POSIX → `LC_CTYPE=C.UTF-8` (unless LC_ALL set) +
+    `RUBYOPT=-Eutf-8`. (`-Ku` was tried and rejected: prints a warning.)
+  - launcher options `--rb-help|info|list|env|run CMD|link [DIR]`.
+- **Shebangs**: build-time absolute shebangs (`#!<prefix>/bin/ruby`) are
+  rewritten to `#!/usr/bin/env ruby`; `verify` fails on any left.
+  `operating_system.rb` makes `gem install` default to
+  `--env-shebang --no-document`.
+- **`Etc.sysconfdir`** is compiled into etc.so as `<prefix>/etc` even with
+  load-relative (Ruby 3.3); RubyGems reads `<sysconfdir>/gemrc`.
+  `operating_system.rb` overrides it to `<bundle>/usr/etc`.
+- **Remaining build path**: only `RbConfig::CONFIG["configure_args"]`
+  (informational). Ruby 4.0 with load-relative sets `prefix=/.` and installs
+  at the DESTDIR root (`inst_root()` in build-inner handles both layouts).
+- **Gem mirror**: gems are resolved and downloaded by the *bundled* ruby into a scratch
+  GEM_HOME (same platform/ABI as the target). Native gems with platform `ruby` are
+  **precompiled**: compiled files are copied under the first raw require path,
+  non-glibc libs are vendored into `<require_path>/.rbo-libs` with `$ORIGIN` RUNPATH,
+  `extensions=[]`, `required_ruby_version += "~> X.Y.0"`, metadata
+  `ruby_offline_precompiled`. The platform stays `ruby`, so `Gemfile.lock`
+  files keep resolving. `MIRROR-INFO.txt` lists each gem's kind, required glibc and
+  unresolved libs. Mirrors accumulate per name in `$RBO_WORK/mirrors/<name>`.
+- **Compiling native gems on the target**: out of scope (it would need gcc,
+  binutils, glibc/kernel headers and a sysroot wrapper, roughly 150–250 MB).
+
+## Tests (dist-files/run-tests.sh)
+
+Modes: extracted (`--appimage-extract`), mounted (FUSE) or
+`APPIMAGE_EXTRACT_AND_RUN=1` when FUSE is missing, plus symlink dispatch.
+Covered: strict location checks (every RbConfig dir, `$LOAD_PATH`,
+`Gem.*`; each path must exist **and** contain what it should); loading every
+extension (bundled-gem `.so`s only `dlopen`ed — debug.so needs its Ruby part
+first); functional openssl/psych/fiddle/zlib/json/…; irb/erb/rake/gem/bundle;
+dispatch + ARGV0/APPDIR leak; host env ignored; locale; precompiled native
+fixture gem via `install-gems.sh` (FAILs if anything compiles on target) and
+`bundle install --local`; user mirrors via `--mirror` (asciidoctor converts a
+doc); relocation (renamed copy, original moved away, path with spaces = WARN);
+offline under `unshare -rn`; two concurrent mounts; **strace** leak check
+(accesses are attributed per process; only processes running a bundle
+executable are judged; FAIL only on *successful* access to build paths,
+host ruby/gems, host libssl/libyaml/…/curses, host OpenSSL config/certs);
+files created in the isolated `$HOME`. The report holds the environment, build-info, results,
+the access report, and full logs of FAIL/WARN.
+
+## Sandbox testing: tests/dev-native-build.sh
+
+The sandbox used in these sessions could reach **only GitHub via git**
+(clone/ls-remote). It could **not** reach ruby-lang.org, rubygems.org,
+GitHub release assets/API, Docker Hub, PyPI or Debian/Ubuntu mirrors, and had **no
+Docker daemon**. WebFetch/WebSearch worked (used for release notes and
+checksums). The harness:
+
+```
+tests/dev-native-build.sh 4.0.7            # full pipeline, ~10 min
+tests/dev-native-build.sh 3.3.4 --prepare-only
+FORCE=appdir tests/dev-native-build.sh 3.3.4
+```
+
+It clones the ruby tag (`v3_3_4` style ≤3.4, `v4.0.7` style ≥4.0), keeps a
+subset of bundled gems built from their git tags (3.3: rake debug; 4.0: rake
+debug irb reline rdoc fiddle readline logger; racc cannot be built from git),
+then runs `build.sh --native` with `RUBY_SRC_DIR`, the mock appimagetool,
+`HAVE_BASERUBY=no` and `--with-baseruby=<host ruby>`. Work dir:
+`/rbo-work-<ver>`. Needs a host ruby, a C toolchain, the -dev headers, patchelf ≥ 0.18
+(it was built from NixOS/patchelf tag 0.18.0 into /opt/patchelf), python3 and
+strace. To simulate the target afterwards: hide `RBO_WORK` (`mv`), extract
+`dist/*.tar` somewhere, and run `run-tests.sh` as a non-root user with
+`env -i HOME=… PATH=/usr/bin:/bin`; add `MOCK_NO_FUSE=1` for the no-FUSE path.
+Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
+--local-gem asciidoctor-2.0.23.gem` (gem built from the asciidoctor git tag
+`v2.0.23`).
+
+## Lessons learned (Frama-C + this project) — don't repeat
+
+- Verify that "relocatable" really is: parse real files from a **moved copy**
+  with the original hidden; prefix-only checks miss baked paths
+  (Frama-C: `dune install --relocatable`; here: `Etc.sysconfdir`).
+- Check **every** search-path entry, not just the first.
+- Interpreters spawn/dlopen helpers (Frama-C: why3server; here: curses via
+  fiddle). strace finds them; attribute accesses per process or host
+  shell tools create false leaks.
+- Check reachability before relying on any host.
+- `set -e` is disabled inside `cmd || …` and functions called from there: the
+  step runner runs steps in a subshell **outside** any `||`.
+- RubyGems `spec.require_paths` prepends the extension dir for native gems;
+  use `raw_require_paths`.
+- `Gem::Package#extract_files` needs `require "fileutils"` in a bare `-e`.
+- `Gem.ruby` is quoted when the path has spaces.
+- Ruby built from git: some default-gem exes use `require_relative
+  "../lib/x"` that doesn't exist in the gem dir (syntax_suggest); build-inner
+  rewrites them to `require`.
+- Bash: `local a=$1 b=$W/x-$a` does **not** see the new `$a`; split `local`s.
+- Ruby 4.0: tag style `v4.0.7`; logger/irb/reline/rdoc/fiddle are bundled
+  gems; RubyGems/Bundler 4.0.x (`bundle --version` prints just the number).
+
+## Conventions
+
+- Shell: bash for build/test scripts, **POSIX sh** for `AppRun`,
+  `install.sh`, `install-gems.sh` (target may lack bash… run-tests.sh needs
+  bash). Keep `set -euo pipefail` (bash) / `set -eu` (sh).
+- All tunables in `config.env`, overridable from the environment, and
+  forwarded into the container by `build.sh` (add new vars to its list).
+- Pin every download with SHA256; a new Ruby version needs a line in the
+  `RUBY_SHA256` case table (copy it from the ruby-lang.org release note).
+- Before handing anything to the user: `bash -n`/`sh -n` all scripts, run
+  `tests/dev-native-build.sh` for the affected version(s), and do a
+  target-like run. Report the pass/fail/warn counts.

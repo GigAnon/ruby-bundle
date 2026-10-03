@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ruby (offline)
+Comment=Relocatable offline Ruby interpreter
+Exec=ruby-offline
+Icon=ruby-offline
+Terminal=true
+Categories=Development;

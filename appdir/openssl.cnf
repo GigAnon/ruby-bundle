@@ -1,0 +1,12 @@
+# ruby-offline: minimal OpenSSL configuration (used via OPENSSL_CONF so the
+# host's /usr/lib/ssl/openssl.cnf or /etc/pki/tls/openssl.cnf is never read).
+openssl_conf = openssl_init
+
+[openssl_init]
+providers = provider_sect
+
+[provider_sect]
+default = default_sect
+
+[default_sect]
+activate = 1

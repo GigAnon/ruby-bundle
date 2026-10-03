@@ -1,0 +1,3 @@
+#!/usr/bin/env ruby
+require "rbo_selftest_ext"
+puts "rbo-selftest #{RboSelftestExt.hello} #{RboSelftestPure.greeting} zlib=#{RboSelftestExt.zlib_version}"

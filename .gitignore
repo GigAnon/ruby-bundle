@@ -1,0 +1,11 @@
+# build outputs (build.sh / make-gem-mirror.sh)
+/dist/
+# optional pre-downloaded inputs (appimagetool, runtime, ruby tarball)
+/downloads/
+# test reports written by run-tests.sh when run from the repo
+ruby-offline-test-report-*.txt
+# fixture build artifacts
+*.gem
+tests/fixture-gems/**/Makefile
+tests/fixture-gems/**/*.o
+tests/fixture-gems/**/*.so
