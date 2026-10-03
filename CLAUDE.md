@@ -92,9 +92,9 @@ limitation, fixed in Bundler 4).
    "latest" (first redirect) in `downloads/<file>.source` → `download:` lines
    in build-info, and reuses a cached file only if its recorded URL matches.
    Upstream currently marks **`continuous` as latest for both** appimagetool
-   (sha256 a6d71e2b…, 15 MB) and the runtime (156f4bdb…). **Not yet run by
-   the user**; the real index was never readable from the sandbox (only a
-   synthetic index was tested).
+   (sha256 a6d71e2b…, 15 MB) and the runtime (156f4bdb…). **User's first run
+   (2026-10-03, plain `./build.sh`): the real index resolved to 4.0.7 and the
+   whole Docker build completed** (self-test result not sent).
 2. Optional checks left: a target without FUSE, and one with strace.
 3. Also verified for real (2026-10-03, 4.0.7): `install.sh --dir/--bin` (FUSE
    install, ruby via symlink); a mirror with json 3.0.2 (precompiled, glibc
