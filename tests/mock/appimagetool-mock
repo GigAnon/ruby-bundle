@@ -4,7 +4,8 @@
 # mimics the AppImage runtime contract: APPDIR/APPIMAGE/ARGV0/OWD, a fresh
 # /tmp/.mount_* dir per run, --appimage-extract -> ./squashfs-root, and
 # APPIMAGE_EXTRACT_AND_RUN. MOCK_NO_FUSE=1 makes "mounting" fail like a
-# machine without FUSE.
+# machine without FUSE. Like the real runtime, mounting also fails inside a
+# user namespace (unshare -r).
 set -e
 while [ $# -gt 0 ]; do
   case $1 in --runtime-file) shift 2 ;; -*) shift ;; *) break ;; esac
@@ -24,6 +25,12 @@ if [ "${APPIMAGE_EXTRACT_AND_RUN:-}" = 1 ]; then
   d=${TMPDIR:-/tmp}/appimage_extracted_mock$$
 else
   if [ "${MOCK_NO_FUSE:-}" = 1 ]; then echo "fuse: device not found, try 'modprobe fuse' first" >&2; exit 1; fi
+  # The real type2 runtime cannot FUSE-mount inside a user namespace
+  # (unshare -r...): it prints this and exits 127. Mimic it: anything but the
+  # full identity uid map means we are in a user namespace.
+  if [ -r /proc/self/uid_map ] && [ "$(awk '{print $1, $2, $3}' /proc/self/uid_map)" != "0 0 4294967295" ]; then
+    echo "open dir error: No such file or directory" >&2; exit 127
+  fi
   d=$(mktemp -d "${TMPDIR:-/tmp}/.mount_rubyXXXXXX")
 fi
 mkdir -p "$d"

@@ -17,7 +17,10 @@
 #     git (racc needs generated files) are dropped. Default subset below.
 #   - AppImage: tests/mock/appimagetool-mock (no appimagetool download, no
 #     FUSE): same runtime contract (APPDIR/APPIMAGE/ARGV0, per-run mount dir,
-#     --appimage-extract, APPIMAGE_EXTRACT_AND_RUN, MOCK_NO_FUSE=1).
+#     --appimage-extract, APPIMAGE_EXTRACT_AND_RUN, MOCK_NO_FUSE=1, no mount
+#     in a user namespace). DEV_REAL_APPIMAGE=1 uses the real appimagetool
+#     and runtime from downloads/ instead (appimagetool-x86_64.AppImage,
+#     runtime-x86_64), when GitHub release assets are reachable.
 #   - runs as root on the host with RBO_WORK=/rbo-work-<ver> (build.sh --native).
 #
 # Needs: git, gcc/make/autoconf, bison, host ruby >= 3.1 (BASERUBY),
@@ -93,7 +96,18 @@ grep -v '^#' "$SRC/gems/bundled_gems" | awk '{print "   bundled: "$1" "$2}'
 export RUBY_VERSION=$VER
 export RBO_WORK=${RBO_WORK:-/rbo-work-$VER}
 export RUBY_SRC_DIR=$SRC
-export APPIMAGETOOL=$HERE/tests/mock/appimagetool-mock
+if [ "${DEV_REAL_APPIMAGE:-0}" = 1 ]; then
+  # Real appimagetool + type2 runtime, pre-downloaded into downloads/ (no hash
+  # check here: compare them with config.env yourself).
+  export APPIMAGETOOL=$HERE/downloads/appimagetool-x86_64.AppImage
+  export APPIMAGE_RUNTIME=$HERE/downloads/runtime-x86_64
+  for f in "$APPIMAGETOOL" "$APPIMAGE_RUNTIME"; do
+    [ -f "$f" ] || { echo "DEV_REAL_APPIMAGE=1 needs $f" >&2; exit 1; }
+  done
+  chmod +x "$APPIMAGETOOL"
+else
+  export APPIMAGETOOL=$HERE/tests/mock/appimagetool-mock
+fi
 export MAKE_INSTALL_EXTRA="HAVE_BASERUBY=no"
 export RUBY_CONFIGURE_EXTRA="--with-baseruby=$(command -v ruby) ${RUBY_CONFIGURE_EXTRA:-}"
 export BASE_IMAGE="dev-native($( . /etc/os-release; echo "$ID-$VERSION_ID"))"

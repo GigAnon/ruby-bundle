@@ -610,7 +610,21 @@ if command -v unshare >/dev/null 2>&1 && unshare -rn true 2>/dev/null; then
     fi
   fi
   if [ $MOUNT = 1 ]; then
-    expect WARN "offline: AppImage (FUSE in user ns)" "$RVER" unshare -rn "$W/ruby.AppImage" -e 'print RUBY_VERSION'
+    # The AppImage runtime usually cannot FUSE-mount inside a user namespace
+    # (unshare -r): a limit of the test method, not of the bundle. Then check
+    # offline AppImage use through extract-and-run instead.
+    if run "offline: AppImage (FUSE in user ns)" unshare -rn "$W/ruby.AppImage" -e 'print RUBY_VERSION' \
+       && grep -qF -- "$RVER" "$OUT"; then
+      result PASS "offline: AppImage (FUSE in user ns)" "" "$OUT"
+    else
+      ns_log=$OUT
+      if run "offline: AppImage (extract-and-run)" env APPIMAGE_EXTRACT_AND_RUN=1 unshare -rn "$W/ruby.AppImage" -e 'print RUBY_VERSION' \
+         && grep -qF -- "$RVER" "$OUT"; then
+        result PASS "offline: AppImage (extract-and-run)" "no FUSE mount in user ns (expected): $(grep -v '^\[exit\|^\$ ' "$ns_log" | tail -1 | cut -c1-50)" "$OUT"
+      else
+        result WARN "offline: AppImage (extract-and-run)" "want '$RVER', exit $RC: $(grep -v '^\[exit\|^\$ ' "$OUT" | tail -1 | cut -c1-80)" "$OUT"
+      fi
+    fi
   fi
 else
   result SKIP "offline (unshare -rn)" "unshare -rn not permitted here"
