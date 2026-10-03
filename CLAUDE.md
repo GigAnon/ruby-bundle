@@ -78,14 +78,17 @@ limitation, fixed in Bundler 4).
 - `ENABLE_YJIT=1`.
 
 **Open items / next steps**
-1. Pin the appimagetool 1.9.0 and type2-runtime **URLs + SHA256** in
-   `config.env` (empty → build stops at `fetch` and prints the hash;
-   `ALLOW_UNPINNED=1` overrides). `RUNTIME_URL` still points at `continuous`;
-   use a dated tag (e.g. `20251108`). appimagetool 1.9.1 also exists; 1.9.0
-   is the configured version.
-2. The user has not yet chosen between 3.3.4 (their original request; 3.3 is in
-   security-only maintenance until 2027-03) and 4.0.7 (latest stable,
-   2026-09-15). Both are supported via `RUBY_VERSION`; default is 3.3.4.
+1. **Decided by the user (2026-10-03), not implemented yet:**
+   - Ruby: default to the **latest stable release at build time** if
+     practical (e.g. resolved from ruby-lang.org's release index, with its
+     published SHA256), otherwise a fixed default of **4.0.7** (replaces 3.3.4).
+     `RUBY_VERSION` stays as an override.
+   - appimagetool and type2 runtime: default to the **latest release at build
+     time** too; `ALLOW_UNPINNED` probably becomes **enabled by default** (the
+     computed hashes are still recorded in build-info). Explicit pins in
+     `config.env` stay possible.
+2. (superseded by 1) Pinning appimagetool 1.9.0 / runtime by hand; choosing
+   between 3.3.4 and 4.0.7.
 3. Pending: the user's 4.0.7 target report after PR #3, and `install.sh`
    output from the target.
 4. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
