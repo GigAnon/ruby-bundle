@@ -44,10 +44,18 @@ without FUSE it switches to `--extract` by itself and all links work.
 The one warn (3.3 only) is `bundle exec` from a path containing spaces, an upstream Bundler 2.5
 limitation, fixed in Bundler 4.
 
-**Never run yet (the user's first run will be the first):**
-- the Docker path (`build.sh` without `--native`, `docker/Dockerfile`,
-  `make-gem-mirror.sh` in a container);
-- real release tarballs (only git tags were built) and the full set of bundled gems;
+**First real run (user, 2026-10-03, `RUBY_VERSION=4.0.7 ALLOW_UNPINNED=1`):**
+Docker path + real 4.0.7 tarball went through fetch → libs; max GLIBC 2.35
+(ubuntu:22.04, as intended); `verify` failed because the Windows-only bundled
+gem `win32ole` is listed in `gems/bundled_gems` but (correctly) not
+installed. Fixed: `verify` skips Windows-only bundled gems; the harness now
+keeps win32ole for 4.0 so it reproduces this. Steps after `verify` have not
+yet run on the user's machine.
+
+**Never run yet (the user's next run will be the first):**
+- the Docker path past `verify` (appimage, fixture, package, selftest) and
+  `make-gem-mirror.sh` in a container;
+- the 3.3.4 release tarball and its full set of bundled gems;
 - the real appimagetool/runtime **with the user's pinned files** (the sandbox
   used appimagetool 1.9.0 sha256 `46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1`
   and runtime tag `20251108` sha256
@@ -211,7 +219,8 @@ DEV_REAL_APPIMAGE=1 FORCE=appimage tests/dev-native-build.sh 4.0.7
 
 It clones the ruby tag (`v3_3_4` style ≤3.4, `v4.0.7` style ≥4.0), keeps a
 subset of bundled gems built from their git tags (3.3: rake debug; 4.0: rake
-debug irb reline rdoc fiddle readline logger; racc cannot be built from git),
+debug irb reline rdoc fiddle readline logger win32ole; racc cannot be built
+from git); the tree is re-prepared when that list changes,
 then runs `build.sh --native` with `RUBY_SRC_DIR`, the mock appimagetool,
 `HAVE_BASERUBY=no` and `--with-baseruby=<host ruby>`. Work dir:
 `/rbo-work-<ver>`. Needs a host ruby, a C toolchain, the -dev headers, patchelf ≥ 0.18
@@ -248,6 +257,10 @@ Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
   every FUSE machine. The mock now fails the same way (non-identity
   `/proc/self/uid_map`) and run-tests falls back to extract-and-run there.
   Same message when a symlink to the AppImage runs without FUSE.
+- The harness keeps only a subset of bundled gems, so checks over the
+  **whole** list can pass in the sandbox and fail on a real tarball. Keep at
+  least one gem of every kind the checks treat specially (win32ole: listed,
+  never installed on Linux).
 - Ruby 4.0: tag style `v4.0.7`; logger/irb/reline/rdoc/fiddle are bundled
   gems; RubyGems/Bundler 4.0.x (`bundle --version` prints just the number).
 

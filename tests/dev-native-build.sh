@@ -42,7 +42,9 @@ GEMSRC=$CACHE/gem-src
 # logger moved from default to bundled gems and are needed by irb/asciidoctor.
 case $VER in
   3.*) KEEP=${DEV_BUNDLED_GEMS:-"rake debug"} ;;
-  *)   KEEP=${DEV_BUNDLED_GEMS:-"rake debug irb reline rdoc fiddle readline logger"} ;;
+  # win32ole (4.0): Windows-only, skipped by make install on Linux; kept so
+  # verify sees a bundled gem that is listed but not installed, like a real build.
+  *)   KEEP=${DEV_BUNDLED_GEMS:-"rake debug irb reline rdoc fiddle readline logger win32ole"} ;;
 esac
 # Ruby tag naming changed: v3_3_4 up to 3.4, v4.0.7 from 4.0.
 case $VER in
@@ -53,7 +55,8 @@ esac
 command -v ruby >/dev/null || { echo "host ruby needed as BASERUBY" >&2; exit 1; }
 mkdir -p "$CACHE" "$GEMSRC"
 
-if [ ! -f "$SRC/.dev-prepared" ]; then
+# Re-prepare when the kept-gem list changes.
+if [ "$(cat "$SRC/.dev-prepared" 2>/dev/null)" != "$KEEP" ]; then
   rm -rf "$SRC"
   echo ">> cloning ruby $TAG"
   git -c advice.detachedHead=false clone -q --depth 1 --branch "$TAG" https://github.com/ruby/ruby.git "$SRC"
@@ -87,7 +90,7 @@ if [ ! -f "$SRC/.dev-prepared" ]; then
   done < gems/bundled_gems
   ./autogen.sh >/dev/null
   ruby -C . -Itool/lib -rbundled_gem -e 'Dir["gems/*.gem"].each { |g| BundledGem.unpack(g, ".bundle") }'
-  touch .dev-prepared
+  printf %s "$KEEP" > .dev-prepared
 fi
 echo ">> source tree: $SRC"
 grep -v '^#' "$SRC/gems/bundled_gems" | awk '{print "   bundled: "$1" "$2}'
