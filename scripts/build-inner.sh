@@ -349,10 +349,13 @@ step_verify() {
   [ $bad = 0 ] || die "absolute build-path shebangs left"
 
   echo "--- bundled gems installed?"
-  local want missing_gems=""
+  # Windows-only bundled gems: configure excludes them (--with-out-ext) and
+  # 'make install' skips them on Linux, so they are expected to be absent.
+  local want missing_gems="" windows_only=" win32ole "
   want=$(sed -n 's/^\([a-z0-9_-]*\)[[:space:]]\+\([0-9][^[:space:]]*\).*/\1-\2/p' "$SRCDIR/gems/bundled_gems")
   for g in $want; do
     if [ -d "usr/lib/ruby/gems/$RUBY_ABI/gems/$g" ]; then echo "  ok $g"
+    elif [ "${windows_only#* ${g%-*} }" != "$windows_only" ]; then echo "  skip $g (Windows only)"
     else echo "  MISSING $g"; missing_gems="$missing_gems $g"; fi
   done
   [ -z "$missing_gems" ] || die "bundled gems not installed:$missing_gems (see install.log 'skipped bundled gems')"
@@ -436,5 +439,5 @@ for s in "${STEPS[@]}"; do
   run_step "$s"
 done
 echo
-echo "DONE: $RBO_DIST/$DIST_NAME.tar"
+echo "DONE: ${RBO_DIST_SHOWN:-$RBO_DIST}/$DIST_NAME.tar"
 echo "Self-test report: dist/logs/selftest-report.txt"

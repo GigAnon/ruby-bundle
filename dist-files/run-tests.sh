@@ -411,6 +411,9 @@ commands() { # MODE LAUNCHER
     esac
     if run "$m: cmd $c" "$L" "$c" "${args[@]}"; then result PASS "$m: cmd $c ${args[*]}" "$(grep -v '^\[exit\|^\$ ' "$OUT" | head -1 | cut -c1-60)" "$OUT"
     elif run "$m: cmd $c --help" "$L" "$c" --help; then result PASS "$m: cmd $c --help" "" "$OUT"
+    # Some tools (minitest 6) have no --version and exit 1 after printing
+    # their help: a usage line means the command itself started fine.
+    elif grep -qi '^usage:' "$OUT"; then result PASS "$m: cmd $c --help" "usage shown (exit $RC)" "$OUT"
     else result $st "$m: cmd $c" "exit $RC" "$OUT"; fi
   done
   local d=$W/proj-$m; mkdir -p "$d"

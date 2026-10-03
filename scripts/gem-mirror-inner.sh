@@ -145,5 +145,8 @@ chmod +x "$MIRROR/install-gems.sh"
 rm -rf "$TMP/pkg"; mkdir -p "$TMP/pkg"
 cp -a "$MIRROR" "$TMP/pkg/gem-mirror-$NAME"
 tar -C "$TMP/pkg" -cf "$OUTDIR/gem-mirror-$NAME.tar" "gem-mirror-$NAME"
-echo ">> $OUTDIR/gem-mirror-$NAME.tar ($(ls "$MIRROR"/gems | wc -l) gems, $problems problem(s))"
+# In a container, show the host path of dist/ rather than /rbo-dist.
+shown=$OUTDIR
+if [ -n "${RBO_DIST_SHOWN:-}" ] && [ "$OUTDIR" = "${RBO_DIST:-}" ]; then shown=$RBO_DIST_SHOWN; fi
+echo ">> $shown/gem-mirror-$NAME.tar ($(ls "$MIRROR"/gems | wc -l) gems, $problems problem(s))"
 [ $problems = 0 ] || echo "WARNING: see MIRROR-INFO.txt for gems that may not work on the target"

@@ -25,54 +25,68 @@ without rebuilding the AppImage.
   (`tests/dev-native-build.sh`, below). When the user reports a failure, first
   make the mocks/harness **reproduce it**, then fix.
 
-## Status (as of 2026-10-03, second session)
+## Status (as of 2026-10-03, after the first real runs)
 
-Re-verified 2026-10-03 in a fresh sandbox (no Docker daemon, git sources),
-with the mock runtime **and** with the real appimagetool 1.9.0 + type2
-runtime `20251108` (GitHub release assets were reachable this time):
+**Real runs on the user's machines (2026-10-03, Docker build on Debian 13,
+`ALLOW_UNPINNED=1`, appimagetool 1.9.0 + runtime `continuous`; tests run as
+uid 1000 on Debian 13, glibc 2.41, real FUSE, no strace):**
+
+| Ruby  | build self-test (container, root, no FUSE) | target run-tests (FUSE, asciidoctor 2.0.26 mirror) |
+|-------|-----------------|---------------------------------|
+| 3.3.4 | (not sent) | 129 pass / 0 fail / 1 warn / 1 skip |
+| 4.0.7 | 88/0/2 (incl. strace: 0 leaks) | 132/0/2/1 skip |
+
+Both builds: min glibc 2.35 (ubuntu:22.04), OpenSSL 3.0.2, libyaml 0.2.2.
+The skip is the strace check (strace absent on the target; the build self-test
+ran it). Real FUSE mount, two concurrent mounts and the user-namespace
+fallback all passed. Found and fixed in this round:
+- 4.0.7 `verify` failed on `win32ole` (Windows-only bundled gem, listed but
+  never installed on Linux) → verify skips Windows-only bundled gems.
+- 4.0.7 WARN `cmd minitest` (minitest 6: no `--version`, `--help` exits 1)
+  → a `Usage:` line from `--help` counts as working.
+- `DONE:` and the mirror message printed the container path `/rbo-dist` →
+  they now print the host `dist/` path (`RBO_DIST_SHOWN`).
+
+**Sandbox (no Docker daemon, git sources), after these fixes:**
 
 | Ruby  | self-test (build) | target-like run (build tree hidden, asciidoctor mirror) |
 |-------|-------------------|------------------------------------------------|
-| 3.3.4 | 121 pass / 0 fail / 1 warn | non-root 124/0/1; no-FUSE 86/0/2; real runtime: root+FUSE 124/0/1, non-root (no FUSE) 86/0/2 |
-| 4.0.7 | 122 / 0 / 0 (mock and real runtime) | non-root 125/0/0; no-FUSE 87/0/1; real runtime: root+FUSE 125/0/0, non-root (no FUSE) 87/0/1 |
+| 3.3.4 | 121/0/1 | non-root 124/0/1; no-FUSE 86/0/2 |
+| 4.0.7 | 124/0/0 | non-root 127/0/0; no-FUSE 88/0/1 |
 
-No-FUSE runs carry one expected WARN ("appimage runs (FUSE)": use
-`--extract`). With the real runtime, `install.sh` was also run: as root it
-links to the AppImage (FUSE mount, `ARGV0` dispatch works); as non-root
-without FUSE it switches to `--extract` by itself and all links work.
+Earlier in the same day the real appimagetool 1.9.0 + runtime `20251108` were
+also tested in the sandbox (root+FUSE and non-root without FUSE; `install.sh`
+FUSE path and automatic `--extract` fallback).
 
-The one warn (3.3 only) is `bundle exec` from a path containing spaces, an upstream Bundler 2.5
-limitation, fixed in Bundler 4.
+Known WARNs: no-FUSE runs ("appimage runs (FUSE)": use `--extract`); 3.3
+only, `bundle exec` from a path containing spaces (upstream Bundler 2.5
+limitation, fixed in Bundler 4).
 
-**Never run yet (the user's first run will be the first):**
-- the Docker path (`build.sh` without `--native`, `docker/Dockerfile`,
-  `make-gem-mirror.sh` in a container);
-- real release tarballs (only git tags were built) and the full set of bundled gems;
-- the real appimagetool/runtime **with the user's pinned files** (the sandbox
-  used appimagetool 1.9.0 sha256 `46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1`
-  and runtime tag `20251108` sha256
-  `2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d`, as
-  downloaded 2026-10-03 — the user pins their own; do not copy these blindly);
-  FUSE mount was only possible as root in the sandbox;
-- `ubuntu:22.04` base (sandbox was Ubuntu 24.04 → its build-info says min
-  glibc 2.38; the real one should say ≤ 2.35);
-- `make-gem-mirror.sh` with gems from rubygems.org (only `--local-gem`
-  was exercised), `--gemfile`, `MIRROR_APT_PACKAGES`, upstream binary gems
-  (e.g. nokogiri `x86_64-linux-gnu`);
+**Never run yet:**
+- the user's `install.sh` on the target (output not sent yet);
+- appimagetool/runtime **pinned** by the user (runs so far used
+  `ALLOW_UNPINNED=1`; the runtime came from `continuous`, sha256
+  `156f4bdbde9c52d01814600013e0a273f0118dc2de98975f3c8c63427ec79074`;
+  tag `20251108` was `2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d`
+  and appimagetool 1.9.0 `46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1`
+  when downloaded 2026-10-03 — the user pins their own);
+- a target **without** FUSE or with strace (only simulated / in the build
+  self-test);
+- `make-gem-mirror.sh` with native gems from rubygems.org, `--gemfile`,
+  `MIRROR_APT_PACKAGES`, upstream binary gems (e.g. nokogiri
+  `x86_64-linux-gnu`); only the pure gem asciidoctor was mirrored for real;
 - `ENABLE_YJIT=1`.
 
 **Open items / next steps**
-1. The user must pin the appimagetool 1.9.0 and type2-runtime **URLs + SHA256**
-   in `config.env` (currently empty → build stops at
-   `fetch` and prints the hash; `ALLOW_UNPINNED=1` overrides). `RUNTIME_URL`
-   still points at `continuous` as a placeholder; a dated tag exists
-   (`20251108`, see hashes above). appimagetool 1.9.1 also exists; 1.9.0 is
-   the configured version.
-2. Wait for the first real logs; iterate.
-3. The user has not yet chosen between 3.3.4 (their original request; 3.3 is in
+1. Pin the appimagetool 1.9.0 and type2-runtime **URLs + SHA256** in
+   `config.env` (empty → build stops at `fetch` and prints the hash;
+   `ALLOW_UNPINNED=1` overrides). `RUNTIME_URL` still points at `continuous`;
+   use a dated tag (e.g. `20251108`). appimagetool 1.9.1 also exists; 1.9.0
+   is the configured version.
+2. The user has not yet chosen between 3.3.4 (their original request; 3.3 is in
    security-only maintenance until 2027-03) and 4.0.7 (latest stable,
    2026-09-15). Both are supported via `RUBY_VERSION`; default is 3.3.4.
-4. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
+3. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
    rebuilt when the arg changes, which is harmless); `RUBY_SHA256` table needs a line per
    new version.
 
@@ -211,7 +225,9 @@ DEV_REAL_APPIMAGE=1 FORCE=appimage tests/dev-native-build.sh 4.0.7
 
 It clones the ruby tag (`v3_3_4` style ≤3.4, `v4.0.7` style ≥4.0), keeps a
 subset of bundled gems built from their git tags (3.3: rake debug; 4.0: rake
-debug irb reline rdoc fiddle readline logger; racc cannot be built from git),
+debug irb reline rdoc fiddle readline logger win32ole minitest; racc cannot
+be built from git; gems without a gemspec in git, like minitest (Hoe), get a
+generated minimal one); the tree is re-prepared when that list changes,
 then runs `build.sh --native` with `RUBY_SRC_DIR`, the mock appimagetool,
 `HAVE_BASERUBY=no` and `--with-baseruby=<host ruby>`. Work dir:
 `/rbo-work-<ver>`. Needs a host ruby, a C toolchain, the -dev headers, patchelf ≥ 0.18
@@ -248,6 +264,11 @@ Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
   every FUSE machine. The mock now fails the same way (non-identity
   `/proc/self/uid_map`) and run-tests falls back to extract-and-run there.
   Same message when a symlink to the AppImage runs without FUSE.
+- The harness keeps only a subset of bundled gems, so checks over the
+  **whole** list can pass in the sandbox and fail on a real tarball. Keep at
+  least one gem of every kind the checks treat specially (win32ole: listed,
+  never installed on Linux; minitest: exe with no `--version` whose
+  `--help` exits 1).
 - Ruby 4.0: tag style `v4.0.7`; logger/irb/reline/rdoc/fiddle are bundled
   gems; RubyGems/Bundler 4.0.x (`bundle --version` prints just the number).
 
