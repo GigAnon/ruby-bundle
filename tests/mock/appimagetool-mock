@@ -1,11 +1,12 @@
 #!/bin/sh
-# MOCK appimagetool for workspace testing only (the real build uses
-# appimagetool 1.9.0 + type2 runtime). Produces a self-extracting script that
+# MOCK appimagetool for workspace testing only (the real build uses the
+# real appimagetool + type2 runtime). Produces a self-extracting script that
 # mimics the AppImage runtime contract: APPDIR/APPIMAGE/ARGV0/OWD, a fresh
 # /tmp/.mount_* dir per run, --appimage-extract -> ./squashfs-root, and
 # APPIMAGE_EXTRACT_AND_RUN. MOCK_NO_FUSE=1 makes "mounting" fail like a
 # machine without FUSE. Like the real runtime, mounting also fails inside a
-# user namespace (unshare -r).
+# user namespace (unshare -r), and extract-and-run uses a fixed
+# $TMPDIR/appimage_extracted_<md5> dir that stays behind after the run.
 set -e
 while [ $# -gt 0 ]; do
   case $1 in --runtime-file) shift 2 ;; -*) shift ;; *) break ;; esac
@@ -22,7 +23,13 @@ case ${1:-} in
     echo squashfs-root; exit 0 ;;
 esac
 if [ "${APPIMAGE_EXTRACT_AND_RUN:-}" = 1 ]; then
-  d=${TMPDIR:-/tmp}/appimage_extracted_mock$$
+  # Like the real runtime: a fixed dir per AppImage content under $TMPDIR,
+  # left behind after the run; a dir owned by someone else cannot be reused.
+  d=${TMPDIR:-/tmp}/appimage_extracted_$(md5sum "$self" | cut -c1-32)
+  if [ -e "$d" ] && [ ! -w "$d" ]; then
+    echo "fopen error: Permission denied" >&2; echo "Failed to extract AppImage" >&2; exit 127
+  fi
+  keep=1
 else
   if [ "${MOCK_NO_FUSE:-}" = 1 ]; then echo "fuse: device not found, try 'modprobe fuse' first" >&2; exit 1; fi
   # The real type2 runtime cannot FUSE-mount inside a user namespace
@@ -37,7 +44,7 @@ mkdir -p "$d"
 tail -n +"$off" "$self" | tar -xzf - -C "$d"
 APPDIR=$d APPIMAGE=$self ARGV0=$0 OWD=$PWD "$d/AppRun" "$@"
 rc=$?
-rm -rf "$d"
+[ "${keep:-0}" = 1 ] || rm -rf "$d"
 exit $rc
 __PAYLOAD__
 EOF

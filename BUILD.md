@@ -1,30 +1,39 @@
 # ruby-offline — build scripts
 
-Relocatable, offline CRuby (default 3.3.4) as an AppImage + extractable AppDir,
+Relocatable, offline CRuby (default: latest stable) as an AppImage + extractable AppDir,
 plus a gem-mirror tool so gems can be added later without rebuilding.
 
 ## Online machine (Debian 13 + Docker)
 
-    ./build.sh                       # -> dist/ruby-3.3.4-offline-x86_64.tar
-    ./make-gem-mirror.sh asciidoctor # -> dist/gem-mirror-default-ruby-3.3.4-<UTC time>.tar (after build.sh)
+    ./build.sh                       # -> dist/ruby-<latest>-offline-x86_64.tar
+    ./make-gem-mirror.sh asciidoctor # -> dist/gem-mirror-default-ruby-<same>-<UTC time>.tar
 
-    RUBY_VERSION=4.0.7 ./build.sh                            # latest stable (2026-09-15)
-    RUBY_VERSION=4.0.7 ./make-gem-mirror.sh -n docs4 asciidoctor
+    RUBY_VERSION=3.3.4 ./build.sh                            # a given version
+    RUBY_VERSION=3.3.4 ./make-gem-mirror.sh -n docs3 asciidoctor
 
-Versions with a known SHA256 are listed in `config.env` (3.3.4, 4.0.7); for
-others pass `RUBY_SHA256=...`. Each version has its own build volume, dist
+`RUBY_VERSION=latest` (default) reads the ruby-lang.org release index
+(`RUBY_INDEX_URL`) and builds the highest stable X.Y.Z, checked against the
+SHA256 published there. If the index cannot be read, `RUBY_FALLBACK_VERSION`
+(4.0.7) is built. For an explicit version the SHA256 comes from the table in
+`config.env` (3.3.4, 4.0.7), else from the index, else `RUBY_SHA256=...`.
+`make-gem-mirror.sh` uses the version of the last successful build
+(`dist/.last-ruby-version`) unless `RUBY_VERSION` is set. Each version has its own build volume, dist
 name, install dir and gem home (`gems/3.3.0`, `gems/4.0.0`). Command links
 are not versioned: to keep two versions on one target, give the second
 `install.sh --bin DIR` (existing links to the other version are left alone).
 Gem mirrors are per ABI: build them with the same `RUBY_VERSION`.
 
-First run: `config.env` has no SHA256 for appimagetool / the type2 runtime.
-Put the URLs + hashes of the files you checked into `config.env` (or drop
-the files into `./downloads/`). Without them the build stops at `fetch` and
-prints the computed hash; `ALLOW_UNPINNED=1` accepts it and records it in
-build-info.
+appimagetool and the type2 runtime: by default the GitHub release each
+project marks as latest at build time (for both, currently their
+`continuous` build). The release behind the "latest" link and the SHA256 of
+each file are recorded in `build-info.txt` (`download:` and `unpinned:`
+lines). To pin: set `APPIMAGETOOL_URL`/`RUNTIME_URL` to a release URL and
+their `_SHA256` (or drop the files into `./downloads/`); a set SHA256 is
+always checked, and `ALLOW_UNPINNED=0` makes a missing one an error. A file
+cached in the build volume is reused only if it came from the same URL
+(`FORCE=fetch` fetches the latest again).
 
-Knobs (env or `config.env`): `RUBY_VERSION` + `RUBY_SHA256`, `BASE_IMAGE`
+Knobs (env or `config.env`): `RUBY_VERSION` (`latest`) + `RUBY_SHA256`, `BASE_IMAGE`
 (`ubuntu:22.04` → glibc 2.35, `ubuntu:20.04` → 2.31), `FORCE=step|all`,
 `KEEP_LOGS=1`, `KEEP_DEBUG=1`, `JOBS`, `SKIP_SELFTEST=1`.
 Steps: fetch extract configure compile install appdir libs verify appimage

@@ -36,6 +36,10 @@ Tests
   Send back the ruby-offline-test-report-*.txt file.
 
 Notes
+  - Running the AppImage with APPIMAGE_EXTRACT_AND_RUN=1 (no FUSE) unpacks it to
+    $TMPDIR/appimage_extracted_<hash> (default /tmp) and leaves it there; another
+    user cannot reuse that directory. Prefer ./install.sh (it extracts once into
+    the install dir), or set TMPDIR to a directory of your own.
   - Host RUBYLIB, RUBYOPT, GEM_*, BUNDLE_* are ignored (RUBY_OFFLINE_HOST_ENV=1 keeps them).
   - With no locale (LANG unset or C) Ruby uses UTF-8 as default external encoding
     (RUBY_OFFLINE_NO_UTF8=1 disables this).

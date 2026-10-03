@@ -12,35 +12,39 @@ rebuilding Ruby.
 - Gems with C extensions are precompiled on the build machine and shipped
   in the mirror, so `gem install` / `bundle install --local` never compile
   on the target.
-- Ruby **3.3.4** (default) or **4.0.7**, selected with `RUBY_VERSION`.
+- By default the **latest stable Ruby** at build time (4.0.7 if ruby-lang.org
+  cannot be reached); any version with `RUBY_VERSION`, e.g. `3.3.4`.
 
 ## Quick start
 
 ### 1. Build machine (Linux with Docker and network)
 
 ```sh
-./build.sh                                  # Ruby 3.3.4
-RUBY_VERSION=4.0.7 ./build.sh               # or Ruby 4.0.7
+./build.sh                                  # latest stable Ruby
+RUBY_VERSION=3.3.4 ./build.sh               # or a given version
 ```
 
 Output: `dist/ruby-<version>-offline-x86_64.tar`. The build runs in a
 container with a named volume and resumes where it stopped; on failure the
 logs are in `dist/logs/`.
 
-Downloads are pinned by SHA256 in `config.env`. The appimagetool and AppImage
-runtime hashes are empty there: set them, or pass `ALLOW_UNPINNED=1` to
-accept the downloaded files (their hashes are recorded in `build-info.txt`).
+The Ruby tarball is checked against the SHA256 published by ruby-lang.org.
+appimagetool and the AppImage runtime are the releases marked "latest" on
+GitHub at build time; the release and SHA256 actually used are recorded in
+`build-info.txt`. To pin them, set their URLs and SHA256 in `config.env`;
+`ALLOW_UNPINNED=0` makes any download without a SHA256 an error.
 
 ### 2. Gems for the target (optional)
 
 ```sh
-./make-gem-mirror.sh asciidoctor                      # run after build.sh
-RUBY_VERSION=4.0.7 ./make-gem-mirror.sh -n web --gemfile app/Gemfile
+./make-gem-mirror.sh asciidoctor                      # for the Ruby last built
+RUBY_VERSION=3.3.4 ./make-gem-mirror.sh -n web --gemfile app/Gemfile
 ```
 
 Output: `dist/gem-mirror-<name>-ruby-<version>-<UTC time>.tar`, e.g.
-`gem-mirror-default-ruby-4.0.7-20261003T121849Z.tar`. Use the same
-`RUBY_VERSION` as the bundle. `MIRROR-INFO.txt` inside lists every gem, its
+`gem-mirror-default-ruby-4.0.7-20261003T121849Z.tar`. It is built for the
+Ruby of the last successful `./build.sh` unless `RUBY_VERSION` is set; the
+target needs a bundle with the same Ruby x.y. `MIRROR-INFO.txt` inside lists every gem, its
 kind (pure, precompiled, binary) and the glibc it needs.
 
 ### 3. Offline target

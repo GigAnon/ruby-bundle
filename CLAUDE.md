@@ -25,7 +25,7 @@ without rebuilding the AppImage.
   (`tests/dev-native-build.sh`, below). When the user reports a failure, first
   make the mocks/harness **reproduce it**, then fix.
 
-## Status (as of 2026-10-03, after the first real runs)
+## Status (as of 2026-10-03, end of session)
 
 **Real runs on the user's machines (2026-10-03, Docker build on Debian 13,
 `ALLOW_UNPINNED=1`, appimagetool 1.9.0 + runtime `continuous`; tests run as
@@ -78,17 +78,24 @@ limitation, fixed in Bundler 4).
 - `ENABLE_YJIT=1`.
 
 **Open items / next steps**
-1. **Decided by the user (2026-10-03), not implemented yet:**
-   - Ruby: default to the **latest stable release at build time** if
-     practical (e.g. resolved from ruby-lang.org's release index, with its
-     published SHA256), otherwise a fixed default of **4.0.7** (replaces 3.3.4).
-     `RUBY_VERSION` stays as an override.
-   - appimagetool and type2 runtime: default to the **latest release at build
-     time** too; `ALLOW_UNPINNED` probably becomes **enabled by default** (the
-     computed hashes are still recorded in build-info). Explicit pins in
-     `config.env` stay possible.
-2. (superseded by 1) Pinning appimagetool 1.9.0 / runtime by hand; choosing
-   between 3.3.4 and 4.0.7.
+1. **Implemented (2026-10-03, user's decision): latest by default.**
+   `RUBY_VERSION=latest` (default) → highest stable X.Y.Z in the ruby-lang.org
+   release index (`RUBY_INDEX_URL`), SHA256 from the same index; the parser
+   does not rely on column positions (a `…/ruby-X.Y.Z.tar.gz` URL + a 64-hex
+   field on the line). Index unreachable → `RUBY_FALLBACK_VERSION=4.0.7`.
+   Resolved once in `config.env` and exported (the container gets it through
+   build.sh's env list). Explicit versions not in the table also take their
+   SHA256 from the index. `make-gem-mirror.sh` defaults to
+   `dist/.last-ruby-version` (written by build-inner at DONE).
+   appimagetool/runtime URLs → `releases/latest/download/…`;
+   `ALLOW_UNPINNED=1` by default; `fetch()` records the release behind
+   "latest" (first redirect) in `downloads/<file>.source` → `download:` lines
+   in build-info, and reuses a cached file only if its recorded URL matches.
+   Upstream currently marks **`continuous` as latest for both** appimagetool
+   (sha256 a6d71e2b…, 15 MB) and the runtime (156f4bdb…). **Not yet run by
+   the user**; the real index was never readable from the sandbox (only a
+   synthetic index was tested).
+2. Optional checks left: a target without FUSE, and one with strace.
 3. Also verified for real (2026-10-03, 4.0.7): `install.sh --dir/--bin` (FUSE
    install, ruby via symlink); a mirror with json 3.0.2 (precompiled, glibc
    2.14) + nokogiri 1.19.4 `x86_64-linux-gnu` (upstream binary, glibc 2.29),
@@ -96,8 +103,7 @@ limitation, fixed in Bundler 4).
    skip (no compilation on target, `nokogiri --version` OK). Still optional:
    a target without FUSE, and one with strace.
 4. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
-   rebuilt when the arg changes, which is harmless); `RUBY_SHA256` table needs a line per
-   new version.
+   rebuilt when the arg changes, which is harmless).
 
 ## Repository layout
 
@@ -282,6 +288,12 @@ Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
   least one gem of every kind the checks treat specially (win32ole: listed,
   never installed on Linux; minitest: exe with no `--version` whose
   `--help` exits 1).
+- The AppImage runtime's extract-and-run dir is
+  `$TMPDIR/appimage_extracted_<md5 of the AppImage>`, left behind after the
+  run; a dir owned by another user makes it fail (`fopen error: Permission
+  denied`, exit 127). Showed up as a non-root WARN after the root build
+  self-test. The mock now does the same; run-tests.sh and the appimage step
+  use a private TMPDIR.
 - Ruby 4.0: tag style `v4.0.7`; logger/irb/reline/rdoc/fiddle are bundled
   gems; RubyGems/Bundler 4.0.x (`bundle --version` prints just the number).
 
@@ -292,8 +304,10 @@ Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
   bash). Keep `set -euo pipefail` (bash) / `set -eu` (sh).
 - All tunables in `config.env`, overridable from the environment, and
   forwarded into the container by `build.sh` (add new vars to its list).
-- Pin every download with SHA256; a new Ruby version needs a line in the
-  `RUBY_SHA256` case table (copy it from the ruby-lang.org release note).
+- Every download is checked or recorded: the Ruby tarball against the
+  SHA256 from the table / ruby-lang.org index (always required);
+  appimagetool/runtime against a set `_SHA256`, otherwise their hash and
+  source release are recorded in build-info (`ALLOW_UNPINNED=1` default).
 - Before handing anything to the user: `bash -n`/`sh -n` all scripts, run
   `tests/dev-native-build.sh` for the affected version(s), and do a
   target-like run. Report the pass/fail/warn counts.

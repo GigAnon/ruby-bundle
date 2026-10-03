@@ -43,6 +43,10 @@ trap cleanup EXIT
 
 # --- isolated, clean environment ------------------------------------------------
 export HOME=$W/home; mkdir -p "$HOME"
+# Private TMPDIR: the AppImage runtime's extract-and-run dir
+# ($TMPDIR/appimage_extracted_<hash>) stays behind after a run and cannot be
+# reused by another user; FUSE mount points also go here. Removed with $W.
+export TMPDIR=$W/tmp; mkdir -p "$TMPDIR"
 unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME
 for v in $(env | sed -n 's/^\(GEM_[A-Za-z0-9_]*\|BUNDLE_[A-Za-z0-9_]*\|BUNDLER_[A-Za-z0-9_]*\|RUBY_OFFLINE_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 unset RUBYOPT RUBYLIB RUBYPATH APPDIR APPIMAGE ARGV0 APPIMAGE_EXTRACT_AND_RUN
