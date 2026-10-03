@@ -106,18 +106,29 @@ Set ${3}_SHA256=$got in config.env (after checking it), or ALLOW_UNPINNED=1."
   fi
 }
 
-fetch() { # url dest
-  local f=$2 base
+fetch() { # url dest   (records where the file came from in DEST.source)
+  local f=$2 base src
   base=$(basename "$f")
   if [ -f "$RBO_SRC/downloads/$base" ]; then
     echo "using local downloads/$base"
     cp "$RBO_SRC/downloads/$base" "$f"
+    echo "local downloads/$base" > "$f.source"
     return 0
   fi
-  if [ -f "$f" ]; then echo "cached $base"; return 0; fi
-  echo "downloading $1"
+  # Reuse a cached file only if it came from the same URL.
+  if [ -f "$f" ] && [ "$(head -1 "$f.source" 2>/dev/null | cut -d' ' -f1)" = "$1" ]; then
+    echo "cached $base ($(cat "$f.source"))"; return 0
+  fi
+  src=$1
+  case $1 in
+    */releases/latest/*)
+      # GitHub "latest": record the release it redirects to (first hop).
+      src="$1 -> $(curl -fsS --retry 3 -o /dev/null -w '%{redirect_url}' "$1" || echo '?')" ;;
+  esac
+  echo "downloading $src"
   curl -fL --retry 3 -o "$f.part" "$1"
   mv "$f.part" "$f"
+  echo "$src" > "$f.source"
 }
 
 # --------------------------------------------------------------------------
@@ -125,6 +136,11 @@ step_fetch() {
   rm -f "$W/pins-unpinned.txt"
   if [ -z "${RUBY_SRC_DIR:-}" ]; then
     fetch "$RUBY_URL" "$DL/ruby-$RUBY_VERSION.tar.gz"
+    # The Ruby tarball is never accepted unpinned (ALLOW_UNPINNED is for the
+    # AppImage tools): its SHA256 comes from config.env or the release index.
+    [ -n "$RUBY_SHA256" ] || die "no SHA256 for ruby-$RUBY_VERSION.tar.gz (not in config.env, release index unreadable).
+Computed: $(sha256sum "$DL/ruby-$RUBY_VERSION.tar.gz" | cut -d' ' -f1)
+Check it against https://www.ruby-lang.org/en/downloads/releases/ and pass RUBY_SHA256=..."
     sha_check "$DL/ruby-$RUBY_VERSION.tar.gz" "$RUBY_SHA256" RUBY
   else
     echo "RUBY_SRC_DIR=$RUBY_SRC_DIR (source tree supplied, no download)"
@@ -292,7 +308,7 @@ step_appdir() {
 }
 
 write_build_info() {
-  local bi="$APPDIR/usr/share/ruby-offline/build-info.txt" glibc_build
+  local bi="$APPDIR/usr/share/ruby-offline/build-info.txt" glibc_build _s
   glibc_build=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}')
   {
     echo "ruby-version: $RUBY_VERSION"
@@ -305,6 +321,9 @@ write_build_info() {
     echo "libruby: static (--disable-shared), extensions shared, --enable-load-relative"
     echo "yjit: $( [ "${ENABLE_YJIT:-0}" = 1 ] && echo enabled || echo disabled)"
     [ -f "$W/pins-unpinned.txt" ] && sed 's/^/unpinned: /' "$W/pins-unpinned.txt"
+    for _s in "$DL"/*.source; do
+      [ -f "$_s" ] && echo "download: $(basename "$_s" .source) $(cat "$_s")"
+    done
   } > "$bi"
   cat "$bi"
 }
@@ -384,8 +403,12 @@ step_appimage() {
   else
     tool=$DL/appimagetool-x86_64.AppImage; runtime=$DL/runtime-x86_64
   fi
-  ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 PATH="$stub:$PATH" \
+  # appimagetool runs extract-and-run: give it a private TMPDIR (its
+  # appimage_extracted_* dir would otherwise stay in /tmp).
+  rm -rf "$W/tmp-appimagetool"; mkdir -p "$W/tmp-appimagetool"
+  ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 PATH="$stub:$PATH" TMPDIR="$W/tmp-appimagetool" \
     "$tool" ${runtime:+--runtime-file "$runtime"} "$APPDIR" "$OUT/$APPIMAGE_NAME"
+  rm -rf "$W/tmp-appimagetool"
   chmod +x "$OUT/$APPIMAGE_NAME"
   ls -la "$OUT/$APPIMAGE_NAME"
 }
@@ -439,5 +462,6 @@ for s in "${STEPS[@]}"; do
   run_step "$s"
 done
 echo
+echo "$RUBY_VERSION" > "$RBO_DIST/.last-ruby-version"   # default for make-gem-mirror.sh
 echo "DONE: ${RBO_DIST_SHOWN:-$RBO_DIST}/$DIST_NAME.tar"
 echo "Self-test report: dist/logs/selftest-report.txt"

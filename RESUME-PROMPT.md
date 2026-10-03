@@ -14,7 +14,7 @@ Short version: it builds a fully offline, path-independent CRuby (AppImage +
 extractable AppDir) for an offline Linux x86_64 target (no Docker, no network,
 no root, maybe no FUSE). It also has a gem-mirror tool that ships gems, with
 native ones precompiled, so gems like asciidoctor can be installed later
-without rebuilding. Ruby 3.3.4 (default) and 4.0.7 (latest stable) are both
+without rebuilding. The latest stable Ruby is built by default; any version is
 supported through `RUBY_VERSION`. I build on Debian 13 with Docker, run the
 tests on the target, and send you the logs; you iterate.
 
@@ -34,7 +34,5 @@ What to do in this session:
    in the same change, and open a PR. Keep messages to me short: what failed,
    the cause, what changed, what to run, and what to send back.
 
-Still open from last time: the appimagetool 1.9.0 and type2-runtime
-URLs/SHA256 in `config.env` must be pinned (I'll provide them if I haven't
-yet). I also still have to choose between 3.3.4 and
-4.0.7 as the default.
+Defaults: latest stable Ruby, latest appimagetool and runtime at build time
+(see CLAUDE.md for what is still open).

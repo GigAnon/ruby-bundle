@@ -17,12 +17,19 @@
 #                                 gem-mirror-.../install-gems.sh
 # (the directory inside has the same name as the archive).
 #
-# Gems that need system -dev packages to compile (pg -> libpq-dev, ...):
+# Ruby version: that of the last successful ./build.sh, unless RUBY_VERSION
+# is set. Gems that need system -dev packages to compile (pg -> libpq-dev, ...):
 #   MIRROR_APT_PACKAGES="libpq-dev" ./make-gem-mirror.sh pg
 # Their runtime libraries are vendored into the precompiled gem.
 #   ./make-gem-mirror.sh --native ...   run on this host (no container)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+# Default Ruby version: the one of the last successful ./build.sh (a mirror
+# must match the bundle's Ruby x.y); RUBY_VERSION=... overrides.
+if [ -z "${RUBY_VERSION:-}" ] && [ -s "$HERE/dist/.last-ruby-version" ]; then
+  RUBY_VERSION=$(cat "$HERE/dist/.last-ruby-version")
+  echo ">> Ruby $RUBY_VERSION (last build; set RUBY_VERSION to choose another)" >&2
+fi
 . "$HERE/config.env"
 DOCKER=${DOCKER:-docker}
 
