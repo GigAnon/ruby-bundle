@@ -11,9 +11,11 @@
 #   ./make-gem-mirror.sh --list                         list mirrors in the volume
 #
 # Mirrors accumulate: running again with more gems adds them to NAME
-# (default: "default"). Output: dist/gem-mirror-NAME.tar (the whole mirror).
-# Copy it to the target and run:  tar xf gem-mirror-NAME.tar &&
-#                                 gem-mirror-NAME/install-gems.sh
+# (default: "default"). Output: the whole mirror as
+#   dist/gem-mirror-NAME-ruby-VERSION-YYYYMMDDTHHMMSSZ.tar  (UTC creation time)
+# Copy it to the target and run:  tar xf gem-mirror-...tar &&
+#                                 gem-mirror-.../install-gems.sh
+# (the directory inside has the same name as the archive).
 #
 # Gems that need system -dev packages to compile (pg -> libpq-dev, ...):
 #   MIRROR_APT_PACKAGES="libpq-dev" ./make-gem-mirror.sh pg
@@ -62,7 +64,7 @@ fi
 [ "$RESET" = 1 ] && rm -rf "$RBO_WORK/mirrors/$NAME"
 bash "$RBO_SRC/scripts/gem-mirror-inner.sh" --appdir "$RBO_WORK/AppDir" --work "$RBO_WORK" \
   --out "$RBO_DIST" --name "$NAME" "$@"
-[ -n "${CHOWN_TO:-}" ] && chown "$CHOWN_TO" "$RBO_DIST/gem-mirror-$NAME.tar" || true
+[ -n "${CHOWN_TO:-}" ] && chown "$CHOWN_TO" "$RBO_DIST"/gem-mirror-"$NAME"-ruby-*.tar || true
 EOF
 )
 

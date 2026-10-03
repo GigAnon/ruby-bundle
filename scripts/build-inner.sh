@@ -403,7 +403,7 @@ step_fixture() {
   (cd "$fx/rbo_selftest_ext" && "$ruby" gem build rbo_selftest_ext.gemspec)
   rm -rf "$W/mirrors/selftest"
   bash "$RBO_SRC/scripts/gem-mirror-inner.sh" --appdir "$APPDIR" --work "$W" \
-    --name selftest --out "$OUT" \
+    --name selftest --plain-name --out "$OUT" \
     --local-gem "$fx/rbo_selftest_pure/rbo_selftest_pure-1.0.0.gem" \
     --local-gem "$fx/rbo_selftest_ext/rbo_selftest_ext-1.0.0.gem"
   ls -la "$OUT/gem-mirror-selftest.tar"

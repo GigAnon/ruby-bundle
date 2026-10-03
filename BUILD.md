@@ -6,7 +6,7 @@ plus a gem-mirror tool so gems can be added later without rebuilding.
 ## Online machine (Debian 13 + Docker)
 
     ./build.sh                       # -> dist/ruby-3.3.4-offline-x86_64.tar
-    ./make-gem-mirror.sh asciidoctor # -> dist/gem-mirror-default.tar (run after build.sh)
+    ./make-gem-mirror.sh asciidoctor # -> dist/gem-mirror-default-ruby-3.3.4-<UTC time>.tar (after build.sh)
 
     RUBY_VERSION=4.0.7 ./build.sh                            # latest stable (2026-09-15)
     RUBY_VERSION=4.0.7 ./make-gem-mirror.sh -n docs4 asciidoctor
@@ -47,7 +47,12 @@ libs vendored into `<require_path>/.rbo-libs` with `$ORIGIN` RUNPATH,
 (e.g. `nokogiri-x86_64-linux-gnu`) are kept as is; `MIRROR-INFO.txt` lists
 each gem's kind, required glibc, and anything that would not resolve.
 
-Target: `tar xf gem-mirror-NAME.tar && gem-mirror-NAME/install-gems.sh`.
+Output: `dist/gem-mirror-NAME-ruby-VERSION-YYYYMMDDTHHMMSSZ.tar` (Ruby version
+of the bundle, UTC creation time; the same time is the `updated:` line of
+`MIRROR-INFO.txt`). Each run writes a new archive; older ones stay in `dist/`.
+The directory inside has the same name as the archive.
+
+Target: `tar xf gem-mirror-….tar && gem-mirror-…/install-gems.sh`.
 
 ## Design notes
 

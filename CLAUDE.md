@@ -86,7 +86,9 @@ limitation, fixed in Bundler 4).
 2. The user has not yet chosen between 3.3.4 (their original request; 3.3 is in
    security-only maintenance until 2027-03) and 4.0.7 (latest stable,
    2026-09-15). Both are supported via `RUBY_VERSION`; default is 3.3.4.
-3. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
+3. Pending: the user's 4.0.7 target report after PR #3, and `install.sh`
+   output from the target.
+4. Possible improvements: `BUILDER_IMAGE` tag ignores `ENABLE_YJIT` (the image is
    rebuilt when the arg changes, which is harmless); `RUBY_SHA256` table needs a line per
    new version.
 
@@ -115,7 +117,10 @@ tests/dev-native-build.sh     sandbox harness (git sources, no Docker) — see b
 
 Outputs: `dist/ruby-<ver>-offline-x86_64.tar` (AppImage, install.sh,
 run-tests.sh, selftest-gem-mirror.tar, build-info.txt, README.txt,
-SHA256SUMS) and `dist/gem-mirror-<name>.tar`. On failure: `dist/logs/`.
+SHA256SUMS) and `dist/gem-mirror-<name>-ruby-<version>-<YYYYMMDDTHHMMSSZ>.tar`
+(UTC creation time, same as `updated:` in MIRROR-INFO.txt; the directory inside
+has the same name; the build's fixture mirror uses `--plain-name` and stays
+`gem-mirror-selftest.tar`). On failure: `dist/logs/`.
 
 ## Build steps (scripts/build-inner.sh)
 
