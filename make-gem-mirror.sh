@@ -73,7 +73,7 @@ fi
 
 chown_to=""
 "$DOCKER" --version 2>/dev/null | grep -qi podman || chown_to="$(id -u):$(id -g)"
-envs=(-e "RBO_SRC=/rbo-src" -e "RBO_DIST=/rbo-dist" -e "RBO_WORK=$RBO_WORK" -e "NAME=$name"
+envs=(-e "RBO_SRC=/rbo-src" -e "RBO_DIST=/rbo-dist" -e "RBO_DIST_SHOWN=$HERE/dist" -e "RBO_WORK=$RBO_WORK" -e "NAME=$name"
       -e "RESET=$reset" -e "LIST=$list" -e "CHOWN_TO=$chown_to")
 for v in MIRROR_APT_PACKAGES http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY; do
   if [ -n "${!v:-}" ]; then envs+=(-e "$v=${!v}"); fi

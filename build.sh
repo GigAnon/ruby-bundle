@@ -54,7 +54,7 @@ for v in RUBY_VERSION RUBY_ABI RUBY_URL RUBY_SHA256 BASE_IMAGE APPIMAGETOOL_URL 
          HTTP_PROXY HTTPS_PROXY NO_PROXY; do
   if [ -n "${!v:-}" ]; then envs+=(-e "$v=${!v}"); fi
 done
-envs+=(-e "RBO_SRC=/rbo-src" -e "RBO_DIST=/rbo-dist" -e "CHOWN_TO=$chown_to")
+envs+=(-e "RBO_SRC=/rbo-src" -e "RBO_DIST=/rbo-dist" -e "RBO_DIST_SHOWN=$HERE/dist" -e "CHOWN_TO=$chown_to")
 
 tty=(); [ -t 0 ] && tty=(-it)
 cmd=(bash /rbo-src/scripts/build-inner.sh)

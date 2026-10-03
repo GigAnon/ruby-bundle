@@ -44,7 +44,8 @@ case $VER in
   3.*) KEEP=${DEV_BUNDLED_GEMS:-"rake debug"} ;;
   # win32ole (4.0): Windows-only, skipped by make install on Linux; kept so
   # verify sees a bundled gem that is listed but not installed, like a real build.
-  *)   KEEP=${DEV_BUNDLED_GEMS:-"rake debug irb reline rdoc fiddle readline logger win32ole"} ;;
+  # minitest: its exe has no --version and "--help" exits 1 (see run-tests).
+  *)   KEEP=${DEV_BUNDLED_GEMS:-"rake debug irb reline rdoc fiddle readline logger win32ole minitest"} ;;
 esac
 # Ruby tag naming changed: v3_3_4 up to 3.4, v4.0.7 from 4.0.
 case $VER in
@@ -83,6 +84,21 @@ if [ "$(cat "$SRC/.dev-prepared" 2>/dev/null)" != "$KEEP" ]; then
       echo ">> gem $name $ver"
       git -c advice.detachedHead=false clone -q --depth 1 --branch "v$ver" "$url.git" "$d" 2>/dev/null \
         || git -c advice.detachedHead=false clone -q --depth 1 --branch "$ver" "$url.git" "$d"
+    fi
+    # Gems released with Hoe (minitest) have no gemspec in git: write a
+    # minimal one (files from Manifest.txt or git, executables from bin/).
+    if ! ls "$d"/*.gemspec >/dev/null 2>&1; then
+      (cd "$d" && ruby -e '
+        name, ver = ARGV
+        files = File.exist?("Manifest.txt") ? File.readlines("Manifest.txt", chomp: true) : `git ls-files`.split("\n")
+        File.write("#{name}.gemspec", <<~S)
+          Gem::Specification.new do |s|
+            s.name = #{name.inspect}; s.version = #{ver.inspect}
+            s.summary = "#{name} (built from git by dev-native-build.sh)"; s.authors = ["dev"]
+            s.files = #{files.inspect}
+            s.bindir = "bin"; s.executables = #{Dir["bin/*"].map { |f| File.basename(f) }.inspect}
+          end
+        S' "$name" "$ver")
     fi
     (cd "$d" && rm -f ./*.gem && gem build ./*.gemspec >/dev/null 2>&1 && cp ./*.gem "$SRC/gems/") \
       || { echo "   cannot build $name from git; dropping it" >&2

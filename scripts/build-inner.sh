@@ -439,5 +439,5 @@ for s in "${STEPS[@]}"; do
   run_step "$s"
 done
 echo
-echo "DONE: $RBO_DIST/$DIST_NAME.tar"
+echo "DONE: ${RBO_DIST_SHOWN:-$RBO_DIST}/$DIST_NAME.tar"
 echo "Self-test report: dist/logs/selftest-report.txt"
