@@ -41,6 +41,9 @@ GitHub at build time; the release and SHA256 actually used are recorded in
 RUBY_VERSION=3.3.4 ./make-gem-mirror.sh -n web --gemfile app/Gemfile
 ```
 
+Preset: `presets/asciidoctor-bundle.sh` builds the Asciidoctor toolchain
+(PDF, diagrams, math; unpinned) from the list in `presets/`.
+
 Output: `dist/gem-mirror-<name>-ruby-<version>-<UTC time>.tar`, e.g.
 `gem-mirror-default-ruby-4.0.7-20261003T121849Z.tar`. It is built for the
 Ruby of the last successful `./build.sh` unless `RUBY_VERSION` is set; the

@@ -63,6 +63,10 @@ only, `bundle exec` from a path containing spaces (upstream Bundler 2.5
 limitation, fixed in Bundler 4).
 
 **Never run yet:**
+- `presets/asciidoctor-bundle.sh` (added 2026-10-04; only the name extraction and
+  the call to make-gem-mirror.sh were checked with a fake docker). The apt
+  package list for mathematical / prawn-gmagick is unverified; mathematical may
+  not build on the newest Ruby (then `--no-native`);
 - the user's `install.sh` on the target (output not sent yet);
 - appimagetool/runtime **pinned** by the user (runs so far used
   `ALLOW_UNPINNED=1`; the runtime came from `continuous`, sha256
@@ -124,6 +128,8 @@ dist-files/install.sh    target install/uninstall (FUSE probe → --extract fall
 dist-files/run-tests.sh  offline acceptance tests → report file
 dist-files/install-gems.sh   shipped inside every gem mirror
 dist-files/README-offline.txt  shipped as README.txt in the delivery tar
+presets/                 gem lists + wrapper scripts over make-gem-mirror.sh (asciidoctor-bundle.sh;
+                         JSON list, versions ignored = unpinned; --print, --no-native)
 tests/fixture-gems/      tiny pure + native (zlib) gems used by the self-test mirror
 tests/mock/appimagetool-mock  fake appimagetool/runtime for sandbox testing
 tests/dev-native-build.sh     sandbox harness (git sources, no Docker) — see below

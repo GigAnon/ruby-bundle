@@ -48,6 +48,15 @@ opens the build container; `./build.sh --clean` drops the volume.
     ./make-gem-mirror.sh --local-gem private.gem
     MIRROR_APT_PACKAGES="libpq-dev" ./make-gem-mirror.sh pg
 
+Presets (`presets/`): ready-made gem lists. `presets/asciidoctor-bundle.sh`
+mirrors the Asciidoctor toolchain listed in `presets/asciidoctor-202502.1.json`
+(asciidoctor, -pdf, -diagram*, -mathematical, prawn*, rouge, ...) **unpinned**:
+only the gem names are read, versions are ignored, so the latest releases
+for the bundle's Ruby are taken. `--no-native` skips mathematical,
+asciidoctor-mathematical and prawn-gmagick (C extensions needing cmake/bison/
+cairo/pango/GraphicsMagick -dev packages, installed in the build container).
+The JSON `deps` (java, graphicsmagick, pandoc) are not gems and not bundled.
+
 Resolution and downloads use the bundled ruby (same platform/ABI as the
 target). Native gems are compiled in the build container and repackaged
 precompiled (platform stays `ruby`, `extensions` emptied, non-glibc shared
