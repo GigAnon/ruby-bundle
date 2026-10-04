@@ -42,7 +42,7 @@ RUBY_VERSION=3.3.4 ./make-gem-mirror.sh -n web --gemfile app/Gemfile
 ```
 
 Preset: `presets/asciidoctor-bundle.sh` builds the Asciidoctor toolchain
-(PDF, diagrams, math; unpinned) from the list in `presets/`.
+(PDF, diagrams, math; unpinned) (gem list inside the script).
 
 Output: `dist/gem-mirror-<name>-ruby-<version>-<UTC time>.tar`, e.g.
 `gem-mirror-default-ruby-4.0.7-20261003T121849Z.tar`. It is built for the

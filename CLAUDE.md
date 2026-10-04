@@ -128,8 +128,8 @@ dist-files/install.sh    target install/uninstall (FUSE probe → --extract fall
 dist-files/run-tests.sh  offline acceptance tests → report file
 dist-files/install-gems.sh   shipped inside every gem mirror
 dist-files/README-offline.txt  shipped as README.txt in the delivery tar
-presets/                 gem lists + wrapper scripts over make-gem-mirror.sh (asciidoctor-bundle.sh;
-                         JSON list, versions ignored = unpinned; --print, --no-native)
+presets/                 wrapper scripts over make-gem-mirror.sh (asciidoctor-bundle.sh:
+                         unpinned gem list inside; --print, --no-native)
 tests/fixture-gems/      tiny pure + native (zlib) gems used by the self-test mirror
 tests/mock/appimagetool-mock  fake appimagetool/runtime for sandbox testing
 tests/dev-native-build.sh     sandbox harness (git sources, no Docker) — see below
