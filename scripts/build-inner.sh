@@ -27,7 +27,8 @@ SELFTEST_DIR=/tmp/rbo-selftest
 mkdir -p "$LOGS" "$STAMPS" "$DL" "$OUT" "$RBO_DIST"
 
 if [ "${KEEP_LOGS:-0}" != 1 ]; then rm -f "$LOGS"/*; fi
-rm -rf "$RBO_DIST/logs"
+# stale failure logs go; the self-test report stays (its step may be stamped)
+find "$RBO_DIST/logs" -mindepth 1 ! -name selftest-report.txt -delete 2>/dev/null || true
 
 msg() { printf '\n>> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -66,10 +67,27 @@ invalidate_after() {
   return 0
 }
 
+# A stamp is only valid while the step'"'"'s output in dist/ still exists
+# (dist/ may have been cleaned or switched to another Ruby version).
+output_missing() {
+  case $1 in
+    package) [ ! -f "$RBO_DIST/$DIST_NAME.tar" ] ;;
+    selftest) [ "${SKIP_SELFTEST:-0}" != 1 ] && [ ! -f "$W/selftest-report.txt" ] ;;
+    *) return 1 ;;
+  esac
+}
+
 run_step() {
   local s=$1
+  if [ -f "$STAMPS/$s" ] && output_missing "$s"; then
+    echo ">> $s: stamp found but output missing in dist/, redoing"
+    rm -f "$STAMPS/$s"
+  fi
   if [ -f "$STAMPS/$s" ] && ! forced "$s"; then
     echo ">> $s: done (stamp), skipping"
+    if [ "$s" = selftest ] && [ -f "$W/selftest-report.txt" ]; then   # this version's report
+      mkdir -p "$RBO_DIST/logs"; cp "$W/selftest-report.txt" "$RBO_DIST/logs/selftest-report.txt"
+    fi
     return 0
   fi
   current_step=$s
@@ -455,6 +473,7 @@ step_selftest() {
   (cd "$SELFTEST_DIR/$DIST_NAME" && ./run-tests.sh --report "$SELFTEST_DIR/report.txt") || rc=$?
   mkdir -p "$RBO_DIST/logs"
   cp "$SELFTEST_DIR/report.txt" "$RBO_DIST/logs/selftest-report.txt"
+  cp "$SELFTEST_DIR/report.txt" "$W/selftest-report.txt"
   return $rc
 }
 
