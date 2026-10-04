@@ -63,10 +63,11 @@ only, `bundle exec` from a path containing spaces (upstream Bundler 2.5
 limitation, fixed in Bundler 4).
 
 **Never run yet:**
-- `presets/asciidoctor-bundle.sh` (added 2026-10-04; only the name extraction and
-  the call to make-gem-mirror.sh were checked with a fake docker). The apt
-  package list for mathematical / prawn-gmagick is unverified; mathematical may
-  not build on the newest Ruby (then `--no-native`);
+- the asciidoctor preset **on a target**: the mirror itself was built for real
+  (2026-10-04, Ruby 3.3.4, container: 42 gems, 0 problems; mathematical 1.6.20
+  and prawn-gmagick 0.0.9 precompiled, glibc 2.35, mathematical 1.7.0 binary,
+  strace-less); the install/run-tests on the offline target is pending (user,
+  later this week). Java/pandoc are not bundled;
 - the user's `install.sh` on the target (output not sent yet);
 - appimagetool/runtime **pinned** by the user (runs so far used
   `ALLOW_UNPINNED=1`; the runtime came from `continuous`, sha256
