@@ -304,6 +304,11 @@ Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
 - Ruby 4.0: tag style `v4.0.7`; logger/irb/reline/rdoc/fiddle are bundled
   gems; RubyGems/Bundler 4.0.x (`bundle --version` prints just the number).
 
+- Stamps live in the work volume, outputs in `dist/`: if `dist/` is cleaned, an
+  all-stamped `./build.sh` used to print DONE for a missing tar and a deleted
+  report (user, 2026-10-04). `package` is now redone when the tar is missing;
+  `selftest` keeps a per-version copy of its report in `$RBO_WORK` and restores it.
+
 ## Conventions
 
 - Shell: bash for build/test scripts, **POSIX sh** for `AppRun`,
