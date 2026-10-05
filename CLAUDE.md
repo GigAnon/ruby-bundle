@@ -309,6 +309,15 @@ Mirror test: `RUBY_VERSION=… RBO_WORK=… ./make-gem-mirror.sh --native -n X
   report (user, 2026-10-04). `package` is now redone when the tar is missing;
   `selftest` keeps a per-version copy of its report in `$RBO_WORK` and restores it.
 
+- Gem mirrors built by `gem install` one name at a time keep several versions
+  of shared deps (prawn 2.4.0+2.5.0, prawn-icon 3.0.0+4.1.0, ...); on the target
+  `gem install --local asciidoctor-pdf` then died with "Activated prawn-2.4.0 which
+  does not match conflicting dependency" (user, 2026-10-05; reproduced with fake
+  gems). The asciidoctor preset now writes a Gemfile and uses `--gemfile` (one
+  Bundler resolution, `--reset`). Plain `GEM...` mirrors can still have this
+  problem; prefer `--gemfile` for big lists. `--gemfile` mode verified only in the
+  sandbox with a fake file:// index, not yet against rubygems.org.
+
 ## Conventions
 
 - Shell: bash for build/test scripts, **POSIX sh** for `AppRun`,
