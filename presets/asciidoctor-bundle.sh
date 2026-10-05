@@ -13,6 +13,7 @@
 #
 # Environment: RUBY_VERSION (default: Ruby of the last build), RBO_WORK,
 # MIRROR_APT_PACKAGES (appended to the packages needed by the native gems).
+# The mirror is rebuilt from scratch on every run (--reset).
 # Output: dist/gem-mirror-asciidoctor-ruby-<ver>-<UTC time>.tar
 #
 # NOT in the bundle (not gems): java (asciidoctor-diagram
@@ -28,7 +29,7 @@ while [ $# -gt 0 ]; do
     --no-native) native=0; shift ;;
     --print) print=1; shift ;;
     --native) pass+=(--native); shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     --) shift; pass+=("$@"); break ;;
     *) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -85,4 +86,11 @@ libpango1.0-dev libgdk-pixbuf2.0-dev libxml2-dev libpng-dev libffi-dev libgraphi
   export MIRROR_APT_PACKAGES="$apt ${MIRROR_APT_PACKAGES:-}"
 fi
 echo ">> ${#sel[@]} gems, unpinned: ${sel[*]}" >&2
-exec "$ROOT/make-gem-mirror.sh" -n "$name" ${pass[@]+"${pass[@]}"} "${sel[@]}"
+# One Bundler resolution for the whole list: a single, mutually compatible
+# version of every gem. (Installing the names one by one left several versions
+# of prawn, prawn-icon, ... in the mirror, and 'gem install' on the target then
+# failed with "Activated prawn-2.4.0 which does not match conflicting dependency".)
+# --reset: the mirror holds exactly this list, not leftovers of earlier runs.
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+{ echo 'source "https://rubygems.org"'; printf 'gem "%s"\n' "${sel[@]}"; } > "$tmp/Gemfile"
+"$ROOT/make-gem-mirror.sh" -n "$name" --reset ${pass[@]+"${pass[@]}"} --gemfile "$tmp/Gemfile"
